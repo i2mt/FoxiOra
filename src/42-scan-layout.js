@@ -64,7 +64,17 @@ function nameColumnCandidates(){
   if(!edge&&!outside)continue;
   out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0),outside})
  }
- return out.sort((a,b)=>b.score-a.score).slice(0,4)
+ // A names field is sometimes divided by faint/false internal rules. Preserve
+ // adjacent spans beside the date grid as candidates instead of treating every
+ // narrow fragment as a separate column.
+ if(days.length>=4){
+  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.max(typical*3.5,(sc.cv?.width||width)*.38))return;out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3,outside:true,grouped:parts>1})};
+  for(let parts=2;parts<=3;parts++){
+   if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
+   const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
+  }
+ }
+ return out.sort((a,b)=>b.score-a.score).slice(0,6)
 }
 function usableName(value,w=wp(sc.wp)){
  const text=cleanName(value).replace(/^[\d۰-۹٠-٩\s.،:؛()\-]+/,'').trim(),key=nn(text);
