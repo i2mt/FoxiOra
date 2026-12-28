@@ -17,7 +17,7 @@ test('canceling while the specialist worker initializes rejects the scan and ter
  run("sc.cv=cv;recognizeBaseShift=async()=>({text:'D',c:96,uncertain:false,blank:false,rememberedExact:false})");
  const pending=run('recognizeOCRShift(S.wps[0],{},20,20,100,60)');
  await new Promise(resolve=>setImmediate(resolve));
- run('scanGeneration++');
+ run('cancelPhotoScan()');
  resolveWorker({setParameters:async()=>{},recognize:async()=>({data:{text:'D',confidence:99}}),terminate:async()=>{terminated++}});
  await assert.rejects(pending,/Scan cancelled/);
  await new Promise(resolve=>setImmediate(resolve));
@@ -31,7 +31,7 @@ test('canceling during specialist parameter setup prevents a recognition result 
  run("sc.cv=cv;recognizeBaseShift=async()=>({text:'D',c:96,uncertain:false,blank:false,rememberedExact:false})");
  const pending=run('recognizeOCRShift(S.wps[0],{},20,20,100,60)');
  await new Promise(resolve=>setImmediate(resolve));
- run('scanGeneration++');
+ run('cancelPhotoScan()');
  await assert.rejects(pending,/Scan cancelled/);
  release();
  await new Promise(resolve=>setImmediate(resolve));
