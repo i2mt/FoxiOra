@@ -7,7 +7,7 @@ test('benchmark reports exact, selective and abstention-aware metrics',()=>{
  ]);
  assert.equal(r.cells,3);assert.equal(r.exactAccuracy,33.33);assert.equal(r.coverage,33.33);
  assert.equal(r.selectiveAccuracy,100);assert.equal(r.attemptedAccuracy,50);
- assert.equal(r.falseCertaintyRate,0);assert.equal(r.confusionMatrix.N.D,1);
+ assert.equal(r.falseCertaintyRate,0);assert.equal(r.expectedCalibrationError,43);assert.equal(r.brierScore,0.4153);assert.equal(r.confusionMatrix.N.D,1);
  assert.equal(r.confusionMatrix.E['<abstain>'],1);assert.equal(r.perVariant.primary.coverage,66.67);
  assert.equal(r.perVariant.primary.selectiveAccuracy,50);
 });
