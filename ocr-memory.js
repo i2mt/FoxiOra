@@ -123,28 +123,27 @@ async function recognizePersianLeave(w,canvas){
 async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   const source=cropC(x0,y0,x1,y1,false,80),modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1);
   const feature=visualFeature(modern.canvas||source),preview=cropC(x0,y0,x1,y1,false,44).toDataURL('image/jpeg',.8);
-  let text='',confidence=0,raw='',uncertain=false,persianEvidence=false;
+  let text='',confidence=0,raw='',uncertain=false,persianEvidence=false,candidates=[];
   if(modern.dash){text=parse(w,'-')?canonicalShift(w,'-'):'';confidence=text?90:0}
   else if(modern.blank&&legacy.blank){text=w.blankMeansOff?offCode(w):'';uncertain=!text;confidence=text?90:0}
   else{
-    const candidates=[];
-    const read=async(canvas,psm,nc)=>{
+    const read=async(canvas,psm,nc,variant)=>{
       await wk.setParameters({tessedit_pageseg_mode:psm});
       const result=await wk.recognize(canvas);let value=normalizeOCR(w,result.data.text);
       if(nc===1&&!w.codes.some(code=>code.code===value))value=value.replace(/(.)\1+/g,'$1');
       const parsed=value?parse(w,value):null,unsafeOff=parsed?.every(c=>c.type==='off')&&(value==='-'||value==='*')&&!modern.dash;
       const mixedOff=parsed&&parsed.length>1&&parsed.some(c=>c.type==='off')&&parsed.some(c=>c.type!=='off');
       const implausibleCombo=mixedOff||(parsed&&parsed.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05);
-      const candidate={text:value,c:result.data.confidence||0,raw:result.data.text,valid:!!parsed&&!unsafeOff&&!implausibleCombo};
+      const candidate={variant,psm,text:value,c:result.data.confidence||0,raw:result.data.text,valid:!!parsed&&!unsafeOff&&!implausibleCombo};
       candidates.push(candidate);return candidate;
     };
-    const first=await read(legacy.canvas||modern.canvas||source,'7',legacy.canvas?legacy.nc:modern.nc);
+    const first=await read(legacy.canvas||modern.canvas||source,'7',legacy.canvas?legacy.nc:modern.nc,'primary');
     if(!first.valid||first.c<85){
-      if(legacy.canvas)await read(legacy.canvas,'3',legacy.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)&&legacy.canvas)await read(legacy.canvas,'8',legacy.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)&&modern.canvas)await read(modern.canvas,'7',modern.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85))await read(source,'8',modern.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)){const soft=legacyGlyph(x0,y0,x1,y1,80,smoothPage(sc.cv));if(soft.canvas)await read(soft.canvas,'7',soft.nc)}
+      if(legacy.canvas)await read(legacy.canvas,'3',legacy.nc,'legacy-block');
+      if(!candidates.some(x=>x.valid&&x.c>=85)&&legacy.canvas)await read(legacy.canvas,'8',legacy.nc,'legacy-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85)&&modern.canvas)await read(modern.canvas,'7',modern.nc,'modern-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85))await read(source,'8',modern.nc,'source-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85)){const soft=legacyGlyph(x0,y0,x1,y1,80,smoothPage(sc.cv));if(soft.canvas)await read(soft.canvas,'7',soft.nc,'legacy-smoothed')}
     }
     // Prefer valid, well-supported readings. A disagreement always needs review.
     const valid=candidates.filter(x=>x.valid).sort((a,b)=>b.c-a.c),best=valid[0]||first;
@@ -159,7 +158,7 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   const suggestion=remembered&&parse(w,remembered.label)?remembered.label:'';
   if(suggestion&&suggestion!==text){text=suggestion;confidence=70;uncertain=true}
   if(suggestion&&remembered.distance===0){text=suggestion;confidence=100;uncertain=false}
-  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(modern.blank&&legacy.blank),confirmed:false};
+  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(modern.blank&&legacy.blank),confirmed:false,evidence:candidates.map(({variant,psm,text,c,valid})=>({variant,psm,text,confidence:c,valid}))};
 }
 
 function knownStaffNames(w){const corrected=(S.mates||[]).filter(m=>m.wp===w.id&&(m.nameConfirmed||!m.rawName&&!m.img)).map(m=>m.name),remembered=memoryStore().names.filter(x=>x.wp===w.id).map(x=>x.label);return [...new Set([...(w.staffNames||[]),...corrected,...remembered].map(x=>x.trim()).filter(Boolean))]}
@@ -173,6 +172,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
  const run=scanGeneration,base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);scanCheck(run);
  if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return base;
  try{
+  const expertEvidence=[];
   if(!sc.expertWk){
    const B=BASE(),pending=Tesseract.createWorker('ora',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true});
    pending.then(worker=>{if(run!==scanGeneration)worker.terminate().catch(()=>{})},()=>{});
@@ -183,13 +183,14 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   const expert=sc.expertWk,cv=document.createElement('canvas');cv.width=84;cv.height=84;cv.getContext('2d').drawImage(sc.cv,x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0),0,0,84,84);
   await scanAwait(expert.setParameters({tessedit_pageseg_mode:'13',tessedit_char_whitelist:codeTokens(w)}),run);
   const read=await scanAwait(expert.recognize(cv),run);scanCheck(run);const value=normalizeOCR(w,read.data.text),cs=value&&parse(w,value),confidence=read.data.confidence||0;
-  if(!cs||confidence<85)return base;
-  if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value};
-  if(confidence<90)return base;
+  expertEvidence.push({variant:'expert-raw',psm:'13',text:value,confidence,valid:!!cs});
+  if(!cs||confidence<85)return {...base,expertEvidence};
+  if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value,expertEvidence};
+  if(confidence<90)return {...base,expertEvidence};
   const modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1),off=cs.every(c=>c.type==='off');
-  if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value};
-  if(cs.some(c=>c.type==='off')&&cs.some(c=>c.type!=='off'))return base;
-  if(cs.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05)return base;
+  if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value,expertEvidence};
+  if(cs.some(c=>c.type==='off')&&cs.some(c=>c.type!=='off'))return {...base,expertEvidence};
+  if(cs.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05)return {...base,expertEvidence};
   // The raw square can fail line segmentation even when its symbol reading is
   // correct. Check the independently cleaned ink before discarding that result.
   let agreement=base.persianEvidence&&value==='M';
@@ -197,15 +198,17 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   for(const candidate of canvases){
    if(agreement)break;
    await scanAwait(expert.setParameters({tessedit_pageseg_mode:'7'}),run);const check=await scanAwait(expert.recognize(candidate),run);scanCheck(run);
-   agreement=normalizeOCR(w,check.data.text)===value&&(check.data.confidence||0)>=85;
+   const checkText=normalizeOCR(w,check.data.text),checkConfidence=check.data.confidence||0;
+   expertEvidence.push({variant:candidate===cv?'expert-raw-check':'expert-clean-check',psm:'7',text:checkText,confidence:checkConfidence,valid:!!parse(w,checkText)});
+   agreement=checkText===value&&checkConfidence>=85;
   }
   if(!agreement){
    // A proposed label is still reviewable, never silently confirmed or learned.
-   if(!base.text||base.c<20)return {...base,text:value,c:Math.min(70,confidence),uncertain:true,expert:value};
-   return {...base,expert:value};
+   if(!base.text||base.c<20)return {...base,text:value,c:Math.min(70,confidence),uncertain:true,expert:value,expertEvidence};
+   return {...base,expert:value,expertEvidence};
   }
-  if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value};
-  if(base.suggestion&&base.suggestion!==value)return {...base,expert:value};
-  return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value};
+  if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value,expertEvidence};
+  if(base.suggestion&&base.suggestion!==value)return {...base,expert:value,expertEvidence};
+  return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value,expertEvidence};
  }catch(e){if(run!==scanGeneration||e.message==='Scan cancelled')throw e;sc.expertError=e.message;return base}
 }

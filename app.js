@@ -385,10 +385,23 @@ const lev=(a,b)=>{const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;
 const cleanCode=t=>{t=t.replace(/م/g,'M').replace(/[—–_−]/g,'-').replace(/[|!\[\]()]/g,'');return /^-+$/.test(t)?'-':/^off$/i.test(t)?'OFF':t};
 const BASE=()=>new URL('vendor/',location.href).href;
 const P=(t,p)=>{sc.status=t;if(p!=null)sc.progress=Math.max(0,Math.min(100,Math.round(p*100)));const e=$('#prog');if(e){e.textContent=t;tr(e)}const b=$('#pbar');if(b){b.setAttribute('aria-valuenow',sc.progress||0);b.querySelector('i').style.width=(sc.progress||0)+'%'}const fox=$('.scan-fox');if(fox)fox.style.setProperty('--loading-progress',(sc.progress||0)+'%')};
-function enhance(cv){const x=cv.getContext('2d'),im=x.getImageData(0,0,cv.width,cv.height),d=im.data,h=new Uint32Array(256);
-  for(let i=0;i<d.length;i+=4){const g=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)|0;d[i]=g;h[g]++}
-  const n=d.length/4;let a=0,lo=0,hi=255;for(;lo<255&&(a+=h[lo])<n*.02;lo++);a=0;for(;hi>0&&(a+=h[hi])<n*.02;hi--);const k=255/Math.max(1,hi-lo);
-  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)}
+function enhance(cv){
+  const x=cv.getContext('2d'),w=cv.width,h=cv.height,im=x.getImageData(0,0,w,h),d=im.data;
+  // Estimate the slowly varying paper/background illumination at low resolution.
+  // This removes shadows and phone-camera vignetting without erasing fine text.
+  const scale=8,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
+  bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
+  const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
+  for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
+  // Separable 7-tap box blur on the coarse illumination map.
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
+  const hist=new Uint32Array(256);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
+  const n=w*h;let a=0,lo=0,hi=255;for(;lo<255&&(a+=hist[lo])<n*.01;lo++);a=0;for(;hi>0&&(a+=hist[hi])<n*.01;hi--);const k=255/Math.max(1,hi-lo);
+  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)
+}
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
  const W1=w+1,I=new Float64Array(W1*(h+1));
@@ -434,8 +447,9 @@ function ink(x0,y0,x1,y1){const w=x1-x0,h=y1-y0,d=sc.cv.getContext('2d').getImag
   if(n<w*h*.012)return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
 // Reads one cell robustly: grabs a slightly wider area, erases full-length grid lines, then crops tightly around the ink.
 function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.round(w*.22),my=Math.round(h*.08),X=Math.max(0,Math.round(x0-mx)),Y=Math.max(0,Math.round(y0-my)),W=Math.round(w+2*mx),H=Math.round(h+2*my);
+  const fallback=()=>{const raw=ink(x0,y0,x1,y1);if(raw.blank)return{blank:1};if(raw.dash)return{dash:1,shape:{bw:w*.4,bh:2,w,h},fallback:true};return{canvas:cropC(x0,y0,x1,y1,false,hg),nc:0,shape:{bw:w,bh:h,w,h},fallback:true}};
   const d=source.getContext('2d').getImageData(X,Y,W,H).data,g=new Uint8Array(W*H);for(let i=0;i<g.length;i++)g[i]=d[i*4+3]?d[i*4]:255;
-  const interior=[];for(let yy=my;yy<H-my;yy++)for(let xx=mx;xx<W-mx;xx++)interior.push(g[yy*W+xx]);const t=inkThreshold(interior);if(t===null)return{blank:1};
+  const interior=[];for(let yy=my;yy<H-my;yy++)for(let xx=mx;xx<W-mx;xx++)interior.push(g[yy*W+xx]);const t=inkThreshold(interior);if(t===null)return fallback();
   const m=new Uint8Array(W*H);for(let i=0;i<m.length;i++)m[i]=g[i]<t?1:0;
   for(let x=0;x<W;x++){let c=0;for(let y=0;y<H;y++)c+=m[y*W+x];if(c>H*.6&&(x<mx*.55||x>W-mx*.55)&&(m[x]||m[W+x])&&(m[(H-1)*W+x]||m[(H-2)*W+x]))for(let k=-1;k<=1;k++)if(x+k>=0&&x+k<W)for(let y=0;y<H;y++)m[y*W+x+k]=0}
   for(let y=0;y<H;y++){let c=0;for(let x=0;x<W;x++)c+=m[y*W+x];if(c>W*.6&&(y<H*.24||y>H*.76)&&true)for(let k=-1;k<=1;k++)if(y+k>=0&&y+k<H)for(let x=0;x<W;x++)m[(y+k)*W+x]=0}
@@ -447,7 +461,7 @@ function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.rou
   for(let i=0;i<m.length;i++)if(m[i]&&!keep.has(lab[i]))m[i]=0;
   const cs=new Int32Array(W),rs=new Int32Array(H);let n=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(m[y*W+x]){cs[x]++;rs[y]++;n++}
   let a=0,b=W-1,c=0,e=H-1;while(a<W&&cs[a]<1)a++;while(b>=0&&cs[b]<1)b--;while(c<H&&rs[c]<1)c++;while(e>=0&&rs[e]<1)e--;
-  if(a>b||c>e||n<Math.max(2,W*H*.0005))return{blank:1};const bw=b-a+1,bh=e-c+1;
+  if(a>b||c>e||n<Math.max(2,W*H*.0005))return fallback();const bw=b-a+1,bh=e-c+1;
   // A small DN is wide too: require a thin, filled, central stroke.
   if(bw>=Math.max(3,w*.045)&&bw/bh>=1.25&&bh<=Math.max(3,h*.13)&&n/(bw*bh)>=.55&&Math.abs((c+e)/2-(my+h/2))<h*.3)return{dash:1,shape:{bw,bh,w,h}};
   const p=Math.round(bh*.35)+2,sm=document.createElement('canvas');sm.width=bw+2*p;sm.height=bh+2*p;const sx=sm.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,sm.width,sm.height);
@@ -497,8 +511,12 @@ const gridOf=(cv,threshold=.3)=>gridScan(cv.getContext('2d').getImageData(0,0,cv
 function setLayout(cv,G){const c=Math.cos(G.th),s=Math.sin(G.th),n=document.createElement('canvas');n.width=G.W2;n.height=G.H2;const x=n.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,n.width,n.height);x.setTransform(c,-s,s,c,G.ox,G.oy);x.drawImage(cv,0,0);sc.cv=n;
   const sm=document.createElement('canvas');sm.width=1200;sm.height=1200*n.height/n.width;sm.getContext('2d').drawImage(n,0,0,sm.width,sm.height);sc.img=sm.toDataURL('image/jpeg',.7);
   sc.dbg=cv.width+'×'+cv.height+' '+(G.th*57.3).toFixed(1)+'° H'+G.hl.length+' V'+G.vl.length;
-  if(Math.max(G.hl.length,G.hl2?.length||0)<5||G.vl.length<8)throw Error('Table lines not found. Retake the photo flat and fully in view.');
-  sc.rawV=removeSplitLines(G.vl);sc.hl=recoverRowLines(G.hl,G.hl2);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
+  const horizontal=G.hl.length>=5?G.hl:(G.hl2||[]),vertical=G.vl.length>=8?G.vl:(G.vl2||[]);
+  if(horizontal.length<5||vertical.length<8)throw Error('Table lines not found. Retake the photo flat and fully in view.');
+  // Faint grid lines are useful structural evidence too. Prefer strong lines when
+  // sufficient, but do not reject a readable table just because the strong pass
+  // missed most of its vertical or horizontal rules.
+  sc.rawV=removeSplitLines(vertical);sc.hl=recoverRowLines(horizontal,G.hl2);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
 const tick=()=>new Promise(r=>setTimeout(r,30));
 const usePage=pi=>{const p=sc.pages[pi];Object.assign(sc,{cv:p.cv,img:p.img||sc.img,hl:p.hl,vl:p.vl,dayAt:p.dayAt,nameCol:p.nameCol,dr:p.dr,guess:p.guess,dbg:p.dbg,rawV:p.rawV,nameBounds:p.nameBounds,headerRow:p.headerRow,headerValues:p.headerValues,dayOffset:p.dayOffset,nameLayoutUncertain:p.nameLayoutUncertain,nameLanguage:p.nameLanguage})};
 async function readPage(f){const run=scanGeneration;const sourceKey=await scanAwait(importSourceKey(f),run);let img;if(f.getContext)img=f;else try{img=await scanAwait(createImageBitmap(f,{imageOrientation:'from-image'}),run)}catch(e){scanCheck(run);img=await scanAwait(createImageBitmap(f),run)}
@@ -507,7 +525,7 @@ async function readPage(f){const run=scanGeneration;const sourceKey=await scanAw
   P('Finding the table…',.2);
   // A ward may have more rows than dates: row count is not an orientation cue.
   let best=null;const preferred=cv.height>cv.width?90:0;
-  for(const angle of (f.getContext?[0]:[0,90,180,270])){const rotated=angle?turn(cv,angle):cv,G=await scanGrid(rotated,f.getContext ? .18 : .3,run);scanCheck(run);if(Math.max(G.hl.length,G.hl2?.length||0)<5||G.vl.length<8)continue;setLayout(rotated,G);await scanAwait(structure(false),run);scanCheck(run);const candidate={cv:rotated,G,score:sc.headerVotes||0,header:{headerVotes:sc.headerVotes,headerRow:sc.headerRow,headerValues:sc.headerValues,guess:sc.guess,dr:sc.dr,dayOffset:sc.dayOffset}};if(!best||!sc.guess&&best.header.guess||sc.guess===best.header.guess&&(candidate.score>best.score||candidate.score===best.score&&angle===preferred))best=candidate;if(!sc.guess)break}
+  for(const angle of (f.getContext?[0]:[0,90,180,270])){const rotated=angle?turn(cv,angle):cv,G=await scanGrid(rotated,f.getContext ? .18 : .3,run);scanCheck(run);if(Math.max(G.hl.length,G.hl2?.length||0)<5||Math.max(G.vl.length,G.vl2?.length||0)<8)continue;setLayout(rotated,G);await scanAwait(structure(false),run);scanCheck(run);const candidate={cv:rotated,G,score:sc.headerVotes||0,header:{headerVotes:sc.headerVotes,headerRow:sc.headerRow,headerValues:sc.headerValues,guess:sc.guess,dr:sc.dr,dayOffset:sc.dayOffset}};if(!best||!sc.guess&&best.header.guess||sc.guess===best.header.guess&&(candidate.score>best.score||candidate.score===best.score&&angle===preferred))best=candidate;if(!sc.guess)break}
   if(!best)throw Error('Table lines not found. Retake the photo flat and fully in view.');
   setLayout(best.cv,best.G);await scanAwait(structure(true,best.header),run);scanCheck(run);
   sc.pages.push({sourceKey,source,cv:sc.cv,img:sc.img,hl:sc.hl,vl:sc.vl,dayAt:sc.dayAt,nameCol:sc.nameCol,dr:sc.dr,guess:sc.guess,dbg:sc.dbg,rows:sc.rows,rawV:sc.rawV,nameBounds:sc.nameBounds,headerRow:sc.headerRow,headerValues:sc.headerValues,dayOffset:sc.dayOffset,nameLayoutUncertain:sc.nameLayoutUncertain,nameLanguage:sc.nameLanguage});}
@@ -567,15 +585,53 @@ function fitDateSequence(values){
 async function locateDateHeader(){
  const H=sc.hl,V=sc.vl,wk=await scanWorker('eng'),count=V.length-1;
  await wk.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:'7'});
- const probes=[...new Set(Array.from({length:Math.min(9,count)},(_,i)=>Math.round(i*(count-1)/Math.max(1,Math.min(9,count)-1))))];let best=null;
- for(let row=0;row<Math.min(4,H.length-1);row++){
-  const values=Array(count).fill(0),read=async i=>{const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),70);if(!gl.canvas)return;const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim();const v=/^\d{1,2}$/.test(text)?+text:0;values[i]=v>=1&&v<=31?v:0};
-  for(const i of probes)await read(i);
-  let fit=fitDateSequence(values);if(!best||fit.count>best.fit.count||fit.count===best.fit.count&&fit.span>best.fit.span)best={row,values,fit,read};
-  if(fit.count>=4&&fit.span>=6){for(let i=0;i<count;i++)if(!probes.includes(i))await read(i);fit=fitDateSequence(values);best={row,values,fit};if(fit.count>=4&&fit.span>=6)break}
+ // Date labels are not always in the first grid band: title, ward and staff headings
+ // may occupy several rows. Probe more header bands, then fully read the strongest
+ // candidates instead of committing to the first plausible sequence.
+ const probeCount=Math.min(13,count),probes=[...new Set(Array.from({length:probeCount},(_,i)=>Math.round(i*(count-1)/Math.max(1,probeCount-1))))],candidates=[];
+ for(let row=0;row<Math.min(7,H.length-1);row++){
+  const values=Array(count).fill(0);
+  for(const i of probes){
+   const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values);
+  candidates.push({row,values,fit,probeScore:fit.count*4+fit.span});
  }
- const fit=best.fit;sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best.values;sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
+ candidates.sort((a,b)=>b.probeScore-a.probeScore||a.row-b.row);
+ let best=null;
+ for(const candidate of candidates.slice(0,Math.min(3,candidates.length))){
+  const values=Array(count).fill(0);
+  for(let i=0;i<count;i++){
+   const gl=glyph(...cellBounds(V[i],H[candidate.row],V[i+1],H[candidate.row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values),score=fit.count*4+fit.span;
+  if(!best||score>best.score)best={row:candidate.row,values,fit,score};
+  if(fit.count>=Math.min(8,Math.max(4,Math.floor(count*.45)))&&fit.span>=Math.min(10,count-1))break;
+ }
+ const fit=best?.fit||{count:0,span:0,direction:-1,offset:0};
+ sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best?.values||[];sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
+}
+function nameColumnInkEvidence(bounds){
+ if(!sc.cv||typeof sc.cv.getContext!=='function'||!bounds||bounds[1]-bounds[0]<6)return 0;
+ const ctx=sc.cv.getContext('2d');if(!ctx?.getImageData)return 0;
+ const x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
+ const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]))||Math.max(12,sc.cv.height/24),samples=[];
+ for(let n=0;n<Math.min(10,Math.max(3,Math.floor((sc.cv.height-(H[start]||0))/step)));n++){
+  const y=Math.round((H[start]||0)+step*n+Math.max(3,step*.08));if(y+Math.max(4,step*.65)>=sc.cv.height)break;
+  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.65))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
+  for(let i=0;i<data.length;i+=4)if(data[i]<175)dark++;
+  samples.push(dark);
+ }
+ if(!samples.length)return 0;
+ const typical=scanMedian(samples),active=samples.filter(v=>v>=Math.max(3,w*.002)).length/samples.length;
+ return Math.min(4,typical/Math.max(8,w*.025))*Math.min(1,active/.45)
 }
 function nameColumnCandidates(){
  const raw=nameColumnEdges(sc),V=sc.vl,dayCount=scanDateCount();
@@ -583,13 +639,24 @@ function nameColumnCandidates(){
  const widths=raw.slice(1).map((v,i)=>v-raw[i]),typical=scanMedian(widths),out=[];
  for(let i=0;i<widths.length;i++){
   let x0=raw[i],x1=raw[i+1];
-  if(days.length>=4){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
+  if(days.length>=3){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
   if(x1-x0<Math.max(10,typical*.6))continue;
-  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=4&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
+  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=3&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
-  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0),outside})
+  const evidence=nameColumnInkEvidence([x0,x1]);
+  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence,inkEvidence:evidence,outside})
  }
- return out.sort((a,b)=>b.score-a.score).slice(0,4)
+ // A names field is sometimes divided by faint/false internal rules. Preserve
+ // adjacent spans beside the date grid as candidates instead of treating every
+ // narrow fragment as a separate column.
+ if(days.length>=3){
+  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0),inkEvidence:evidence,outside:true,grouped:parts>1})};
+  for(let parts=2;parts<=3;parts++){
+   if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
+   const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
+  }
+ }
+ return out.sort((a,b)=>b.score-a.score).slice(0,6)
 }
 function usableName(value,w=wp(sc.wp)){
  const text=cleanName(value).replace(/^[\d۰-۹٠-٩\s.،:؛()\-]+/,'').trim(),key=nn(text);
@@ -616,6 +683,29 @@ function occupiedRosterRow(y0,y1){
  const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
  return samples.filter(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1)).length>=Math.min(2,samples.length)&&samples.length>0
 }
+function scanContentBands(){
+ if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
+ const width=sc.cv.width,height=sc.cv.height,ctx=sc.cv.getContext('2d'),left=Math.max(0,sc.nameBounds[0]),right=Math.min(width,sc.nameBounds[1]);
+ if(right-left<8)return [];
+ const dateCols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ if(!dateCols.length)return [];
+ const picks=[dateCols[Math.floor(dateCols.length*.15)],dateCols[Math.floor(dateCols.length*.4)],dateCols[Math.floor(dateCols.length*.7)],dateCols[Math.floor(dateCols.length*.9)]].filter((v,i,a)=>v!==undefined&&a.indexOf(v)===i);
+ const zones=[[left+(right-left)*.08,left+(right-left)*.92],...picks.map(i=>[sc.vl[i]+(sc.vl[i+1]-sc.vl[i])*.2,sc.vl[i+1]-(sc.vl[i+1]-sc.vl[i])*.2])].filter(([a,b])=>b-a>=3);
+ if(zones.length<2)return [];
+ const projection=new Uint16Array(height);
+ for(const [x0,x1] of zones){
+  const x=Math.max(0,Math.floor(x0)),w=Math.max(1,Math.min(width-x,Math.floor(x1)-x));
+  const data=ctx.getImageData(x,0,w,height).data;
+  for(let y=0;y<height;y++){let ink=0;for(let xx=0;xx<w;xx++){const k=(y*w+xx)*4;if(data[k]<175)ink++}if(ink>=Math.max(2,w*.012))projection[y]++}
+ }
+ const active=[];for(let y=0;y<height;y++)if(projection[y]>=2)active.push(y);
+ if(active.length<4)return [];
+ const runs=[];let a=active[0],b=a;for(let i=1;i<active.length;i++){if(active[i]-b<=2)b=active[i];else{runs.push([a,b+1]);a=b=active[i]}}runs.push([a,b+1]);
+ const heights=runs.map(([a,b])=>b-a),typical=scanMedian(heights)||8,merged=[];
+ for(const run of runs){const last=merged.at(-1);if(last&&run[0]-last[1]<=Math.max(3,typical*.85))last[1]=run[1];else merged.push([...run])}
+ const minHeight=Math.max(3,typical*.35),pad=Math.max(3,Math.round(typical*.65));
+ return merged.filter(([a,b])=>b-a>=minHeight).map(([a,b])=>[Math.max(0,a-pad),Math.min(height,b+pad)]).filter(([a,b])=>occupiedRosterRow(a,b));
+}
 function scanBodyBands(){
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i])),bands=[];
  for(let i=start;i<H.length-1;i++){
@@ -627,6 +717,10 @@ function scanBodyBands(){
  }
  // Faint lower borders must not cut the roster in half. Extend only over actual row content.
  if(step&&sc.nameBounds&&sc.cv){let misses=0;for(let y=H.at(-1);y+step<=sc.cv.height&&misses<2;y+=step){if(occupiedRosterRow(y,y+step)){bands.push([y,y+step]);misses=0}else misses++}}
+ // If grid-derived segmentation is sparse or empty, use independent ink projection
+ // across the names field and representative date cells as a recovery path.
+ const content=scanContentBands();
+ if(content.length>=2&&(content.length>bands.length||bands.length>content.length*1.6))return content;
  return bands
 }
 function setNameBounds(bounds){
@@ -705,6 +799,8 @@ function exportGlyphCorrections(){const url=URL.createObjectURL(new Blob([JSON.s
 /* Review is separate from recognition: dates are checked once per page;
    uncertain symbols remain unknown until a person confirms them. */
 function scanEvidence(c){return{img:c.img||'',feature:c.feature||null,raw:c.raw||'',blank:!!c.blank}}
+function scanBenchmarkRows(){return (sc.cells||[]).map(c=>({expected:'',predicted:c.text||'',confidence:Number(c.c)||0,uncertain:!!c.uncertain,evidence:[...(c.evidence||[]),...(c.expertEvidence||[])]}))}
+function exportScanBenchmark(){if(!sc.cells?.length)return;const data=JSON.stringify(scanBenchmarkRows(),null,2),blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='foxiora-verified-shift-cells.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function scanMonthLength(){const b=S.cal==='j'?fromJ(sc.y,sc.m,1):new Date(sc.y,sc.m-1,1);return calendarDays(mfirst(b)).filter(Boolean).length}
 function scanPreview(source,x0,y0,x1,y1,height=64){const cv=document.createElement('canvas'),w=Math.max(1,x1-x0),h=Math.max(1,y1-y0);cv.width=Math.max(1,Math.round(height*w/h));cv.height=height;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(source,x0,y0,w,h,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.8)}
 function confirmScanName(value){sc.name=value.trim();sc.nameConfirmed=true;queueImportDrafts()}
@@ -731,7 +827,7 @@ function refreshScanReview(){
 }
 function undoScanCell(){const last=sc.cellUndo?.pop();if(!last||!sc.cells?.[last.i])return;sc.cells[last.i]=last.cell;sc.reviewIndex=last.i;sc.reviewFinish=false;sc.reviewEditing=true;sc.correctionMessage=T2('Correction undone.','اصلاح برگردانده شد.');refreshScanReview()}
 function reviewV(){const w=wp(sc.wp),st=sc.cells.map(c=>cState(w,c)),pending=st.filter(x=>x!=='ok').length;sc.reviewIndex=Math.max(0,Math.min(sc.reviewIndex||0,sc.cells.length-1));const i=sc.reviewIndex,c=sc.cells[i],row=sc.rows[sc.ri]||{};
- const checking=(!sc.reviewFinish&&pending>0)||sc.reviewEditing;return `<section class="c scan-review simple-review ${checking?'checking':'finishing'}"><div class="review-heading"><h2>${T2('Let’s check together','بیا با هم بررسی کنیم')}</h2><span id="scan-review-count" class="mu">${scanCountText()}</span></div><p class="friendly-prompt" id="scan-question">${simpleReviewQuestion(checking,pending)}</p>${sc.guess?`<p class="scan-notice">${T2('First, help me match the dates.','اول کمکم کن تاریخ‌ها رو درست مشخص کنیم.')} <button class="p s" onclick="openDateCheck(${row.pi||0})">${T2('Check dates','بررسی تاریخ‌ها')}</button></p>`:''}${c?scanFocusV(w,c,i):''}<div class="scan-finish"><div class="scan-finish-photo">${row.img?`<img src="${imageSrc(row.img)}" alt="${T2('Selected name','نام انتخاب‌شده')}">`:''}</div>${scanImportScopeV()}<button class="p" id="scan-save" onclick="doImport(sc.importMates===true)">${scanSaveLabel()}</button><button class="text-button" onclick="resumeScanChecking()">${T2('Check another day','بررسی روزهای دیگر')}</button></div><details class="section-adjustments review-more" data-keep-open="review-more"><summary>${T2('Photo, name & dates','عکس، نام و تاریخ‌ها')}</summary><div class="adjustment-group">${scanIdentityV(row)}</div><div class="adjustment-group scan-repair"><b>${T2('Correct the source','اصلاح برنامه')}</b><div class="adjustment-actions"><button class="text-button" onclick="openDateCheck(${row.pi||0})">${T2('Check dates','بررسی تاریخ‌ها')}</button><button class="text-button" onclick="startAlignment(${row.pi||0})">${T2('Straighten photo','صاف کردن عکس')}</button><button class="text-button" onclick="editWp(${jsArg(w.id)},true)">${T2('Shift symbols & hours','علامت‌ها و ساعت شیفت‌ها')}</button></div></div>${sc.cells.some(x=>x.blank)?blankChoiceV(w):''}</details><details class="section-adjustments scan-overview" data-keep-open="scan-overview"><summary>${T2('Review other days','بازبینی روزهای دیگر')}</summary>${scanPendingV()}<div class="scan-month-grid">${sc.cells.map((cell,j)=>`<button class="scan-day ${st[j]!=='ok'?'pending':''} ${i===j?'selected':''}" aria-pressed="${i===j}" aria-label="${esc(dateText(cell.date)+' '+(cell.text||T2('Unknown','نامشخص')))}" onclick="selectScanCell(${j})"><small>${cell.day}</small><bdi>${esc(cell.text||'?')}</bdi><span class="review-dot" ${st[j]==='ok'?'hidden':''}>•</span></button>`).join('')}</div></details><div class="scan-review-exit"><button class="text-button" onclick="finishScanChecking()">${T2('Check the rest later','بقیه رو بعداً بررسی می‌کنم')}</button><button class="text-button scan-cancel" onclick="discardScanDraft()">${T2('Cancel import','لغو افزودن برنامه')}</button></div></section>`}
+ const checking=(!sc.reviewFinish&&pending>0)||sc.reviewEditing;return `<section class="c scan-review simple-review ${checking?'checking':'finishing'}"><div class="review-heading"><h2>${T2('Let’s check together','بیا با هم بررسی کنیم')}</h2><span id="scan-review-count" class="mu">${scanCountText()}</span></div><p class="friendly-prompt" id="scan-question">${simpleReviewQuestion(checking,pending)}</p>${sc.guess?`<p class="scan-notice">${T2('First, help me match the dates.','اول کمکم کن تاریخ‌ها رو درست مشخص کنیم.')} <button class="p s" onclick="openDateCheck(${row.pi||0})">${T2('Check dates','بررسی تاریخ‌ها')}</button></p>`:''}${c?scanFocusV(w,c,i):''}<div class="scan-finish"><div class="scan-finish-photo">${row.img?`<img src="${imageSrc(row.img)}" alt="${T2('Selected name','نام انتخاب‌شده')}">`:''}</div>${scanImportScopeV()}<button class="p" id="scan-save" onclick="doImport(sc.importMates===true)">${scanSaveLabel()}</button><button class="text-button" onclick="resumeScanChecking()">${T2('Check another day','بررسی روزهای دیگر')}</button></div><details class="section-adjustments review-more" data-keep-open="review-more"><summary>${T2('Photo, name & dates','عکس، نام و تاریخ‌ها')}</summary><div class="adjustment-group">${scanIdentityV(row)}</div><div class="adjustment-group scan-repair"><b>${T2('Correct the source','اصلاح برنامه')}</b><div class="adjustment-actions"><button class="text-button" onclick="openDateCheck(${row.pi||0})">${T2('Check dates','بررسی تاریخ‌ها')}</button><button class="text-button" onclick="startAlignment(${row.pi||0})">${T2('Straighten photo','صاف کردن عکس')}</button><button class="text-button" onclick="editWp(${jsArg(w.id)},true)">${T2('Shift symbols & hours','علامت‌ها و ساعت شیفت‌ها')}</button><button class="text-button" onclick="exportScanBenchmark()">${T2('Export accuracy sample','خروجی نمونه برای سنجش دقت')}</button></div></div>${sc.cells.some(x=>x.blank)?blankChoiceV(w):''}</details><details class="section-adjustments scan-overview" data-keep-open="scan-overview"><summary>${T2('Review other days','بازبینی روزهای دیگر')}</summary>${scanPendingV()}<div class="scan-month-grid">${sc.cells.map((cell,j)=>`<button class="scan-day ${st[j]!=='ok'?'pending':''} ${i===j?'selected':''}" aria-pressed="${i===j}" aria-label="${esc(dateText(cell.date)+' '+(cell.text||T2('Unknown','نامشخص')))}" onclick="selectScanCell(${j})"><small>${cell.day}</small><bdi>${esc(cell.text||'?')}</bdi><span class="review-dot" ${st[j]==='ok'?'hidden':''}>•</span></button>`).join('')}</div></details><div class="scan-review-exit"><button class="text-button" onclick="finishScanChecking()">${T2('Check the rest later','بقیه رو بعداً بررسی می‌کنم')}</button><button class="text-button scan-cancel" onclick="discardScanDraft()">${T2('Cancel import','لغو افزودن برنامه')}</button></div></section>`}
 
 function blankChoiceV(w){return `<label class="blank-choice">${T2('In this workplace, an empty cell means…','در برنامهٔ این محل کار، خانهٔ خالی یعنی…')}<select aria-label="${T2('Meaning of empty cells','معنی خانهٔ خالی')}" onchange="setBlankMeaning(this.value==='off')"><option value="unknown" ${!w.blankMeansOff?'selected':''}>${T2('Unknown · check it','نامشخص · نیاز به بررسی')}</option><option value="off" ${w.blankMeansOff?'selected':''}>off</option></select></label>`}
 async function setBlankMeaning(off){const w=wp(sc.wp);if(off&&!offCode(w))return alert(T2('Define an off symbol first.','ابتدا علامت off را تعریف کنید.'));const change=beginChange('Empty-cell meaning','معنی خانهٔ خالی',['wps']);w.blankMeansOff=!!off;if(!await commitChange(change))return;for(const c of sc.cells||[])if(c.blank&&!c.confirmed)Object.assign(c,off?{text:offCode(w),c:90,uncertain:false}:{text:'',c:0,uncertain:true});refreshScanReview()}

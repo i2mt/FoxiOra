@@ -29,13 +29,13 @@ function enhance(cv){
   const x=cv.getContext('2d'),w=cv.width,h=cv.height,im=x.getImageData(0,0,w,h),d=im.data;
   // Estimate the slowly varying paper/background illumination at low resolution.
   // This removes shadows and phone-camera vignetting without erasing fine text.
-  const scale=32,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
+  const scale=8,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
   bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
   const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
   for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
   // Separable 7-tap box blur on the coarse illumination map.
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
   const hist=new Uint32Array(256);
   for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
@@ -87,8 +87,9 @@ function ink(x0,y0,x1,y1){const w=x1-x0,h=y1-y0,d=sc.cv.getContext('2d').getImag
   if(n<w*h*.012)return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
 // Reads one cell robustly: grabs a slightly wider area, erases full-length grid lines, then crops tightly around the ink.
 function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.round(w*.22),my=Math.round(h*.08),X=Math.max(0,Math.round(x0-mx)),Y=Math.max(0,Math.round(y0-my)),W=Math.round(w+2*mx),H=Math.round(h+2*my);
+  const fallback=()=>{const raw=ink(x0,y0,x1,y1);if(raw.blank)return{blank:1};if(raw.dash)return{dash:1,shape:{bw:w*.4,bh:2,w,h},fallback:true};return{canvas:cropC(x0,y0,x1,y1,false,hg),nc:0,shape:{bw:w,bh:h,w,h},fallback:true}};
   const d=source.getContext('2d').getImageData(X,Y,W,H).data,g=new Uint8Array(W*H);for(let i=0;i<g.length;i++)g[i]=d[i*4+3]?d[i*4]:255;
-  const interior=[];for(let yy=my;yy<H-my;yy++)for(let xx=mx;xx<W-mx;xx++)interior.push(g[yy*W+xx]);const t=inkThreshold(interior);if(t===null)return{blank:1};
+  const interior=[];for(let yy=my;yy<H-my;yy++)for(let xx=mx;xx<W-mx;xx++)interior.push(g[yy*W+xx]);const t=inkThreshold(interior);if(t===null)return fallback();
   const m=new Uint8Array(W*H);for(let i=0;i<m.length;i++)m[i]=g[i]<t?1:0;
   for(let x=0;x<W;x++){let c=0;for(let y=0;y<H;y++)c+=m[y*W+x];if(c>H*.6&&(x<mx*.55||x>W-mx*.55)&&(m[x]||m[W+x])&&(m[(H-1)*W+x]||m[(H-2)*W+x]))for(let k=-1;k<=1;k++)if(x+k>=0&&x+k<W)for(let y=0;y<H;y++)m[y*W+x+k]=0}
   for(let y=0;y<H;y++){let c=0;for(let x=0;x<W;x++)c+=m[y*W+x];if(c>W*.6&&(y<H*.24||y>H*.76)&&true)for(let k=-1;k<=1;k++)if(y+k>=0&&y+k<H)for(let x=0;x<W;x++)m[(y+k)*W+x]=0}
@@ -100,7 +101,7 @@ function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.rou
   for(let i=0;i<m.length;i++)if(m[i]&&!keep.has(lab[i]))m[i]=0;
   const cs=new Int32Array(W),rs=new Int32Array(H);let n=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(m[y*W+x]){cs[x]++;rs[y]++;n++}
   let a=0,b=W-1,c=0,e=H-1;while(a<W&&cs[a]<1)a++;while(b>=0&&cs[b]<1)b--;while(c<H&&rs[c]<1)c++;while(e>=0&&rs[e]<1)e--;
-  if(a>b||c>e||n<Math.max(2,W*H*.0005))return{blank:1};const bw=b-a+1,bh=e-c+1;
+  if(a>b||c>e||n<Math.max(2,W*H*.0005))return fallback();const bw=b-a+1,bh=e-c+1;
   // A small DN is wide too: require a thin, filled, central stroke.
   if(bw>=Math.max(3,w*.045)&&bw/bh>=1.25&&bh<=Math.max(3,h*.13)&&n/(bw*bh)>=.55&&Math.abs((c+e)/2-(my+h/2))<h*.3)return{dash:1,shape:{bw,bh,w,h}};
   const p=Math.round(bh*.35)+2,sm=document.createElement('canvas');sm.width=bw+2*p;sm.height=bh+2*p;const sx=sm.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,sm.width,sm.height);

@@ -53,12 +53,13 @@ async function locateDateHeader(){
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
 }
 function nameColumnInkEvidence(bounds){
- if(!sc.cv||!bounds||bounds[1]-bounds[0]<6)return 0;
- const ctx=sc.cv.getContext('2d'),x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
+ if(!sc.cv||typeof sc.cv.getContext!=='function'||!bounds||bounds[1]-bounds[0]<6)return 0;
+ const ctx=sc.cv.getContext('2d');if(!ctx?.getImageData)return 0;
+ const x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]))||Math.max(12,sc.cv.height/24),samples=[];
  for(let n=0;n<Math.min(10,Math.max(3,Math.floor((sc.cv.height-(H[start]||0))/step)));n++){
-  const y=Math.round((H[start]||0)+step*(n+.5));if(y+Math.max(4,step*.3)>=sc.cv.height)break;
-  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.55))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
+  const y=Math.round((H[start]||0)+step*n+Math.max(3,step*.08));if(y+Math.max(4,step*.65)>=sc.cv.height)break;
+  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.65))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
   for(let i=0;i<data.length;i+=4)if(data[i]<175)dark++;
   samples.push(dark);
  }
@@ -72,9 +73,9 @@ function nameColumnCandidates(){
  const widths=raw.slice(1).map((v,i)=>v-raw[i]),typical=scanMedian(widths),out=[];
  for(let i=0;i<widths.length;i++){
   let x0=raw[i],x1=raw[i+1];
-  if(days.length>=4){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
+  if(days.length>=3){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
   if(x1-x0<Math.max(10,typical*.6))continue;
-  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=4&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
+  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=3&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
   const evidence=nameColumnInkEvidence([x0,x1]);
   out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence,inkEvidence:evidence,outside})
@@ -82,8 +83,8 @@ function nameColumnCandidates(){
  // A names field is sometimes divided by faint/false internal rules. Preserve
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
- if(days.length>=4){
-  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence,inkEvidence:evidence,outside:true,grouped:parts>1})};
+ if(days.length>=3){
+  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0),inkEvidence:evidence,outside:true,grouped:parts>1})};
   for(let parts=2;parts<=3;parts++){
    if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
    const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
