@@ -173,6 +173,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
  const run=scanGeneration,base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);scanCheck(run);
  if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return base;
  try{
+  const expertEvidence=[];
   if(!sc.expertWk){
    const B=BASE(),pending=Tesseract.createWorker('ora',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true});
    pending.then(worker=>{if(run!==scanGeneration)worker.terminate().catch(()=>{})},()=>{});
@@ -183,8 +184,9 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   const expert=sc.expertWk,cv=document.createElement('canvas');cv.width=84;cv.height=84;cv.getContext('2d').drawImage(sc.cv,x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0),0,0,84,84);
   await scanAwait(expert.setParameters({tessedit_pageseg_mode:'13',tessedit_char_whitelist:codeTokens(w)}),run);
   const read=await scanAwait(expert.recognize(cv),run);scanCheck(run);const value=normalizeOCR(w,read.data.text),cs=value&&parse(w,value),confidence=read.data.confidence||0;
-  if(!cs||confidence<85)return base;
-  if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value};
+  expertEvidence.push({variant:'expert-raw',psm:'13',text:value,confidence,valid:!!cs});
+  if(!cs||confidence<85)return {...base,expertEvidence};
+  if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value,expertEvidence};
   if(confidence<90)return base;
   const modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1),off=cs.every(c=>c.type==='off');
   if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value};
@@ -201,11 +203,11 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   }
   if(!agreement){
    // A proposed label is still reviewable, never silently confirmed or learned.
-   if(!base.text||base.c<20)return {...base,text:value,c:Math.min(70,confidence),uncertain:true,expert:value};
+   if(!base.text||base.c<20)return {...base,text:value,c:Math.min(70,confidence),uncertain:true,expert:value,expertEvidence};
    return {...base,expert:value};
   }
-  if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value};
+  if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value,expertEvidence};
   if(base.suggestion&&base.suggestion!==value)return {...base,expert:value};
-  return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value};
+  return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value,expertEvidence};
  }catch(e){if(run!==scanGeneration||e.message==='Scan cancelled')throw e;sc.expertError=e.message;return base}
 }
