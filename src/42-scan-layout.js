@@ -101,6 +101,29 @@ function occupiedRosterRow(y0,y1){
  const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
  return samples.filter(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1)).length>=Math.min(2,samples.length)&&samples.length>0
 }
+function scanContentBands(){
+ if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
+ const width=sc.cv.width,height=sc.cv.height,ctx=sc.cv.getContext('2d'),left=Math.max(0,sc.nameBounds[0]),right=Math.min(width,sc.nameBounds[1]);
+ if(right-left<8)return [];
+ const dateCols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ if(!dateCols.length)return [];
+ const picks=[dateCols[Math.floor(dateCols.length*.15)],dateCols[Math.floor(dateCols.length*.4)],dateCols[Math.floor(dateCols.length*.7)],dateCols[Math.floor(dateCols.length*.9)]].filter((v,i,a)=>v!==undefined&&a.indexOf(v)===i);
+ const zones=[[left+(right-left)*.08,left+(right-left)*.92],...picks.map(i=>[sc.vl[i]+(sc.vl[i+1]-sc.vl[i])*.2,sc.vl[i+1]-(sc.vl[i+1]-sc.vl[i])*.2])].filter(([a,b])=>b-a>=3);
+ if(zones.length<2)return [];
+ const projection=new Uint16Array(height);
+ for(const [x0,x1] of zones){
+  const x=Math.max(0,Math.floor(x0)),w=Math.max(1,Math.min(width-x,Math.floor(x1)-x));
+  const data=ctx.getImageData(x,0,w,height).data;
+  for(let y=0;y<height;y++){let ink=0;for(let xx=0;xx<w;xx++){const k=(y*w+xx)*4;if(data[k]<175)ink++}if(ink>=Math.max(2,w*.012))projection[y]++}
+ }
+ const active=[];for(let y=0;y<height;y++)if(projection[y]>=2)active.push(y);
+ if(active.length<4)return [];
+ const runs=[];let a=active[0],b=a;for(let i=1;i<active.length;i++){if(active[i]-b<=2)b=active[i];else{runs.push([a,b+1]);a=b=active[i]}}runs.push([a,b+1]);
+ const heights=runs.map(([a,b])=>b-a),typical=scanMedian(heights)||8,merged=[];
+ for(const run of runs){const last=merged.at(-1);if(last&&run[0]-last[1]<=Math.max(3,typical*.85))last[1]=run[1];else merged.push([...run])}
+ const minHeight=Math.max(3,typical*.35),pad=Math.max(3,Math.round(typical*.65));
+ return merged.filter(([a,b])=>b-a>=minHeight).map(([a,b])=>[Math.max(0,a-pad),Math.min(height,b+pad)]).filter(([a,b])=>occupiedRosterRow(a,b));
+}
 function scanBodyBands(){
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i])),bands=[];
  for(let i=start;i<H.length-1;i++){
@@ -112,6 +135,10 @@ function scanBodyBands(){
  }
  // Faint lower borders must not cut the roster in half. Extend only over actual row content.
  if(step&&sc.nameBounds&&sc.cv){let misses=0;for(let y=H.at(-1);y+step<=sc.cv.height&&misses<2;y+=step){if(occupiedRosterRow(y,y+step)){bands.push([y,y+step]);misses=0}else misses++}}
+ // If grid-derived segmentation is sparse or empty, use independent ink projection
+ // across the names field and representative date cells as a recovery path.
+ const content=scanContentBands();
+ if(content.length>bands.length&&content.length>=2)return content;
  return bands
 }
 function setNameBounds(bounds){
