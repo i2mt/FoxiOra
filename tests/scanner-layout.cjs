@@ -48,7 +48,7 @@ test('split name-column intervals are offered as a joined candidate beside the d
 test('content projection recovers staff rows when horizontal borders are absent',()=>{const a=geometry();a.run('sc.hl=[0,240];sc.headerRow=0');for(const y of [40,80,120,160])inkRow(a,y);assert.equal(a.run('scanBodyBands().length'),4);const bands=JSON.parse(a.run('JSON.stringify(scanBodyBands())'));assert.ok(bands[0][0]<55&&bands[0][1]>67);assert.ok(bands.at(-1)[0]<175&&bands.at(-1)[1]>187)});
 test('content projection does not invent rows from a blank roster body',()=>{const a=geometry();a.run('sc.hl=[0,240];sc.headerRow=0');assert.deepEqual(JSON.parse(a.run('JSON.stringify(scanContentBands())')),[])});
 
-test('names-column evidence rewards repeated text-like ink over a blank candidate',()=>{const a=geometry(),x=a.context.cv.getContext('2d');for(const y of [45,85,125,165]){for(let k=0;k<5;k++)x.fillRect(326+k*18,y,12,8)}assert.ok(a.run('nameColumnInkEvidence([320,440])')>a.run('nameColumnInkEvidence([0,80])'))});
+test('names-column evidence rewards repeated text-like ink over a blank candidate',()=>{const a=geometry(),x=a.context.cv.getContext('2d');x.fillStyle='black';for(const y of [45,85,125,165]){for(let k=0;k<5;k++)x.fillRect(326+k*18,y,12,8)}assert.ok(a.run('nameColumnInkEvidence([320,440])')>a.run('nameColumnInkEvidence([0,80])'))});
 
 test('content segmentation replaces grid bands that substantially over-split staff rows',()=>{const a=geometry();a.run('sc.hl=Array.from({length:13},(_,i)=>i*20);sc.headerRow=0');for(const y of [40,80,120,160])inkRow(a,y);assert.equal(a.run('scanBodyBands().length'),4)});
 
