@@ -51,3 +51,14 @@ test('content projection does not invent rows from a blank roster body',()=>{con
 test('names-column evidence rewards repeated text-like ink over a blank candidate',()=>{const a=geometry(),x=a.context.cv.getContext('2d');for(const y of [45,85,125,165]){for(let k=0;k<5;k++)x.fillRect(326+k*18,y,12,8)}assert.ok(a.run('nameColumnInkEvidence([320,440])')>a.run('nameColumnInkEvidence([0,80])'))});
 
 test('content segmentation replaces grid bands that substantially over-split staff rows',()=>{const a=geometry();a.run('sc.hl=Array.from({length:13},(_,i)=>i*20);sc.headerRow=0');for(const y of [40,80,120,160])inkRow(a,y);assert.equal(a.run('scanBodyBands().length'),4)});
+
+test('illumination normalization reduces broad left-to-right shadow gradients',()=>{
+ const a=app(),cv=createCanvas(440,120),x=cv.getContext('2d'),g=x.createLinearGradient(0,0,440,0);
+ g.addColorStop(0,'rgb(125,125,125)');g.addColorStop(1,'rgb(235,235,235)');x.fillStyle=g;x.fillRect(0,0,440,120);
+ x.fillStyle='#111';x.font='bold 34px sans-serif';x.fillText('N D E M',100,75);
+ a.context.cv=cv;a.run('enhance(cv)');
+ const out=cv.getContext('2d').getImageData(0,0,440,120).data;
+ const left=out[(20*440+20)*4],right=out[(20*440+420)*4];
+ assert.ok(Math.abs(left-right)<18,`background mismatch remained: ${left} vs ${right}`);
+ assert.ok(out[(55*440+120)*4]<left-80,'dark roster glyph should remain distinct from paper');
+});
