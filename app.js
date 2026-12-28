@@ -389,13 +389,13 @@ function enhance(cv){
   const x=cv.getContext('2d'),w=cv.width,h=cv.height,im=x.getImageData(0,0,w,h),d=im.data;
   // Estimate the slowly varying paper/background illumination at low resolution.
   // This removes shadows and phone-camera vignetting without erasing fine text.
-  const scale=32,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
+  const scale=8,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
   bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
   const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
   for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
   // Separable 7-tap box blur on the coarse illumination map.
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
   const hist=new Uint32Array(256);
   for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
@@ -618,12 +618,13 @@ async function locateDateHeader(){
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
 }
 function nameColumnInkEvidence(bounds){
- if(!sc.cv||!bounds||bounds[1]-bounds[0]<6)return 0;
- const ctx=sc.cv.getContext('2d'),x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
+ if(!sc.cv||typeof sc.cv.getContext!=='function'||!bounds||bounds[1]-bounds[0]<6)return 0;
+ const ctx=sc.cv.getContext('2d');if(!ctx?.getImageData)return 0;
+ const x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]))||Math.max(12,sc.cv.height/24),samples=[];
  for(let n=0;n<Math.min(10,Math.max(3,Math.floor((sc.cv.height-(H[start]||0))/step)));n++){
-  const y=Math.round((H[start]||0)+step*(n+.5));if(y+Math.max(4,step*.3)>=sc.cv.height)break;
-  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.55))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
+  const y=Math.round((H[start]||0)+step*n+Math.max(3,step*.08));if(y+Math.max(4,step*.65)>=sc.cv.height)break;
+  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.65))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
   for(let i=0;i<data.length;i+=4)if(data[i]<175)dark++;
   samples.push(dark);
  }
