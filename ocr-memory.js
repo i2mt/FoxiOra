@@ -171,7 +171,7 @@ function staffNameSuggestion(w,raw){if(S.learnOCR===false)return null;const key=
 function specialistSupports(w){return (w.codes||[]).filter(c=>c.type!=='off').every(c=>/^[DENnMS]+$/.test(c.code)&&(c.aliases||[]).every(a=>/^[DENnMS]+$/.test(a)))}
 async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
  const run=scanGeneration,base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);scanCheck(run);
- if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return base;
+ if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return {...base,expertEvidence};
  try{
   const expertEvidence=[];
   if(!sc.expertWk){
@@ -187,9 +187,9 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   expertEvidence.push({variant:'expert-raw',psm:'13',text:value,confidence,valid:!!cs});
   if(!cs||confidence<85)return {...base,expertEvidence};
   if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value,expertEvidence};
-  if(confidence<90)return base;
+  if(confidence<90)return {...base,expertEvidence};
   const modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1),off=cs.every(c=>c.type==='off');
-  if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value};
+  if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value,expertEvidence};
   if(cs.some(c=>c.type==='off')&&cs.some(c=>c.type!=='off'))return base;
   if(cs.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05)return base;
   // The raw square can fail line segmentation even when its symbol reading is
@@ -199,7 +199,9 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   for(const candidate of canvases){
    if(agreement)break;
    await scanAwait(expert.setParameters({tessedit_pageseg_mode:'7'}),run);const check=await scanAwait(expert.recognize(candidate),run);scanCheck(run);
-   agreement=normalizeOCR(w,check.data.text)===value&&(check.data.confidence||0)>=85;
+   const checkText=normalizeOCR(w,check.data.text),checkConfidence=check.data.confidence||0;
+   expertEvidence.push({variant:candidate===cv?'expert-raw-check':'expert-clean-check',psm:'7',text:checkText,confidence:checkConfidence,valid:!!parse(w,checkText)});
+   agreement=checkText===value&&checkConfidence>=85;
   }
   if(!agreement){
    // A proposed label is still reviewable, never silently confirmed or learned.
