@@ -123,11 +123,10 @@ async function recognizePersianLeave(w,canvas){
 async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   const source=cropC(x0,y0,x1,y1,false,80),modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1);
   const feature=visualFeature(modern.canvas||source),preview=cropC(x0,y0,x1,y1,false,44).toDataURL('image/jpeg',.8);
-  let text='',confidence=0,raw='',uncertain=false,persianEvidence=false;
+  let text='',confidence=0,raw='',uncertain=false,persianEvidence=false,candidates=[];
   if(modern.dash){text=parse(w,'-')?canonicalShift(w,'-'):'';confidence=text?90:0}
   else if(modern.blank&&legacy.blank){text=w.blankMeansOff?offCode(w):'';uncertain=!text;confidence=text?90:0}
   else{
-    const candidates=[];
     const read=async(canvas,psm,nc,variant)=>{
       await wk.setParameters({tessedit_pageseg_mode:psm});
       const result=await wk.recognize(canvas);let value=normalizeOCR(w,result.data.text);
