@@ -25,12 +25,15 @@ function evaluate(rows){
  }
  for(const v of Object.values(variants)){v.coverage=Number((v.attempts/clean.length*100).toFixed(2));v.selectiveAccuracy=v.attempts?Number((v.correct/v.attempts*100).toFixed(2)):null}
  const n=clean.length,confident=accepted.length,attemptedN=attempted.length;
+ const expectedCalibrationError=attemptedN?bins.filter(b=>b.count).reduce((sum,b)=>sum+Math.abs(b.meanConfidence/100-b.accuracy/100)*b.count/attemptedN,0):null;
+ const brierScore=attemptedN?Number((attempted.reduce((sum,r)=>sum+(r.confidence/100-(r.predicted===r.expected?1:0))**2,0)/attemptedN).toFixed(4)):null;
  return {
   cells:n,exactAccuracy:Number((correct.length/n*100).toFixed(2)),
   coverage:Number((confident/n*100).toFixed(2)),
   selectiveAccuracy:confident?Number((accepted.filter(r=>r.predicted===r.expected).length/confident*100).toFixed(2)):null,
   attemptedAccuracy:attemptedN?Number((attempted.filter(r=>r.predicted===r.expected).length/attemptedN*100).toFixed(2)):null,
   falseCertaintyRate:confident?Number((accepted.filter(r=>r.predicted!==r.expected).length/confident*100).toFixed(2)):null,
+  expectedCalibrationError:attemptedN?Number((expectedCalibrationError*100).toFixed(2)):null,brierScore,
   confidenceBins:bins.filter(b=>b.count),confusionMatrix:confusion,perVariant:variants
  };
 }
