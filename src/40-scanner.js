@@ -25,10 +25,23 @@ const lev=(a,b)=>{const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;
 const cleanCode=t=>{t=t.replace(/م/g,'M').replace(/[—–_−]/g,'-').replace(/[|!\[\]()]/g,'');return /^-+$/.test(t)?'-':/^off$/i.test(t)?'OFF':t};
 const BASE=()=>new URL('vendor/',location.href).href;
 const P=(t,p)=>{sc.status=t;if(p!=null)sc.progress=Math.max(0,Math.min(100,Math.round(p*100)));const e=$('#prog');if(e){e.textContent=t;tr(e)}const b=$('#pbar');if(b){b.setAttribute('aria-valuenow',sc.progress||0);b.querySelector('i').style.width=(sc.progress||0)+'%'}const fox=$('.scan-fox');if(fox)fox.style.setProperty('--loading-progress',(sc.progress||0)+'%')};
-function enhance(cv){const x=cv.getContext('2d'),im=x.getImageData(0,0,cv.width,cv.height),d=im.data,h=new Uint32Array(256);
-  for(let i=0;i<d.length;i+=4){const g=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)|0;d[i]=g;h[g]++}
-  const n=d.length/4;let a=0,lo=0,hi=255;for(;lo<255&&(a+=h[lo])<n*.02;lo++);a=0;for(;hi>0&&(a+=h[hi])<n*.02;hi--);const k=255/Math.max(1,hi-lo);
-  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)}
+function enhance(cv){
+  const x=cv.getContext('2d'),w=cv.width,h=cv.height,im=x.getImageData(0,0,w,h),d=im.data;
+  // Estimate the slowly varying paper/background illumination at low resolution.
+  // This removes shadows and phone-camera vignetting without erasing fine text.
+  const scale=32,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
+  bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
+  const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
+  for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
+  // Separable 7-tap box blur on the coarse illumination map.
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
+  const hist=new Uint32Array(256);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
+  const n=w*h;let a=0,lo=0,hi=255;for(;lo<255&&(a+=hist[lo])<n*.01;lo++);a=0;for(;hi>0&&(a+=hist[hi])<n*.01;hi--);const k=255/Math.max(1,hi-lo);
+  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)
+}
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
  const W1=w+1,I=new Float64Array(W1*(h+1));
