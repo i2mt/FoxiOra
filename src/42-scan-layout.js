@@ -28,7 +28,7 @@ async function locateDateHeader(){
   for(const i of probes){
    const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),76);
    if(!gl.canvas)continue;
-   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\\d{1,2}$/.test(text)?+text:0;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
    values[i]=v>=1&&v<=31?v:0;
   }
   const fit=fitDateSequence(values);
@@ -41,7 +41,7 @@ async function locateDateHeader(){
   for(let i=0;i<count;i++){
    const gl=glyph(...cellBounds(V[i],H[candidate.row],V[i+1],H[candidate.row+1]),76);
    if(!gl.canvas)continue;
-   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\\d{1,2}$/.test(text)?+text:0;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
    values[i]=v>=1&&v<=31?v:0;
   }
   const fit=fitDateSequence(values),score=fit.count*4+fit.span;
