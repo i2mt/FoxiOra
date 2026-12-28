@@ -128,23 +128,23 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   else if(modern.blank&&legacy.blank){text=w.blankMeansOff?offCode(w):'';uncertain=!text;confidence=text?90:0}
   else{
     const candidates=[];
-    const read=async(canvas,psm,nc)=>{
+    const read=async(canvas,psm,nc,variant)=>{
       await wk.setParameters({tessedit_pageseg_mode:psm});
       const result=await wk.recognize(canvas);let value=normalizeOCR(w,result.data.text);
       if(nc===1&&!w.codes.some(code=>code.code===value))value=value.replace(/(.)\1+/g,'$1');
       const parsed=value?parse(w,value):null,unsafeOff=parsed?.every(c=>c.type==='off')&&(value==='-'||value==='*')&&!modern.dash;
       const mixedOff=parsed&&parsed.length>1&&parsed.some(c=>c.type==='off')&&parsed.some(c=>c.type!=='off');
       const implausibleCombo=mixedOff||(parsed&&parsed.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05);
-      const candidate={text:value,c:result.data.confidence||0,raw:result.data.text,valid:!!parsed&&!unsafeOff&&!implausibleCombo};
+      const candidate={variant,psm,text:value,c:result.data.confidence||0,raw:result.data.text,valid:!!parsed&&!unsafeOff&&!implausibleCombo};
       candidates.push(candidate);return candidate;
     };
-    const first=await read(legacy.canvas||modern.canvas||source,'7',legacy.canvas?legacy.nc:modern.nc);
+    const first=await read(legacy.canvas||modern.canvas||source,'7',legacy.canvas?legacy.nc:modern.nc,'primary');
     if(!first.valid||first.c<85){
-      if(legacy.canvas)await read(legacy.canvas,'3',legacy.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)&&legacy.canvas)await read(legacy.canvas,'8',legacy.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)&&modern.canvas)await read(modern.canvas,'7',modern.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85))await read(source,'8',modern.nc);
-      if(!candidates.some(x=>x.valid&&x.c>=85)){const soft=legacyGlyph(x0,y0,x1,y1,80,smoothPage(sc.cv));if(soft.canvas)await read(soft.canvas,'7',soft.nc)}
+      if(legacy.canvas)await read(legacy.canvas,'3',legacy.nc,'legacy-block');
+      if(!candidates.some(x=>x.valid&&x.c>=85)&&legacy.canvas)await read(legacy.canvas,'8',legacy.nc,'legacy-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85)&&modern.canvas)await read(modern.canvas,'7',modern.nc,'modern-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85))await read(source,'8',modern.nc,'source-single');
+      if(!candidates.some(x=>x.valid&&x.c>=85)){const soft=legacyGlyph(x0,y0,x1,y1,80,smoothPage(sc.cv));if(soft.canvas)await read(soft.canvas,'7',soft.nc,'legacy-smoothed')}
     }
     // Prefer valid, well-supported readings. A disagreement always needs review.
     const valid=candidates.filter(x=>x.valid).sort((a,b)=>b.c-a.c),best=valid[0]||first;
@@ -159,7 +159,7 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   const suggestion=remembered&&parse(w,remembered.label)?remembered.label:'';
   if(suggestion&&suggestion!==text){text=suggestion;confidence=70;uncertain=true}
   if(suggestion&&remembered.distance===0){text=suggestion;confidence=100;uncertain=false}
-  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(modern.blank&&legacy.blank),confirmed:false};
+  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(modern.blank&&legacy.blank),confirmed:false,evidence:candidates.map(({variant,psm,text,c,valid})=>({variant,psm,text,confidence:c,valid}))};
 }
 
 function knownStaffNames(w){const corrected=(S.mates||[]).filter(m=>m.wp===w.id&&(m.nameConfirmed||!m.rawName&&!m.img)).map(m=>m.name),remembered=memoryStore().names.filter(x=>x.wp===w.id).map(x=>x.label);return [...new Set([...(w.staffNames||[]),...corrected,...remembered].map(x=>x.trim()).filter(Boolean))]}
