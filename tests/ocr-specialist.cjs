@@ -37,3 +37,13 @@ test('canceling during specialist parameter setup prevents a recognition result 
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(recognitions,0);
 });
+
+test('general OCR returns per-pass evidence for offline accuracy benchmarking',async()=>{
+ const {run,context}=app();context.cv=fixture('D');
+ context.mock={setParameters:async()=>{},recognize:async()=>({data:{text:'D',confidence:97}})};
+ run('sc.cv=cv');
+ const result=await run('recognizeBaseShift(S.wps[0],mock,20,20,100,60)');
+ assert.equal(result.text,'D');
+ assert.equal(result.evidence.length,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(result.evidence[0])),{variant:'primary',psm:'7',text:'D',confidence:97,valid:true});
+});
