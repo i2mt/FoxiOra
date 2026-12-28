@@ -53,12 +53,13 @@ async function locateDateHeader(){
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
 }
 function nameColumnInkEvidence(bounds){
- if(!sc.cv||!bounds||bounds[1]-bounds[0]<6)return 0;
- const ctx=sc.cv.getContext('2d'),x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
+ if(!sc.cv||typeof sc.cv.getContext!=='function'||!bounds||bounds[1]-bounds[0]<6)return 0;
+ const ctx=sc.cv.getContext('2d');if(!ctx?.getImageData)return 0;
+ const x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]))||Math.max(12,sc.cv.height/24),samples=[];
  for(let n=0;n<Math.min(10,Math.max(3,Math.floor((sc.cv.height-(H[start]||0))/step)));n++){
-  const y=Math.round((H[start]||0)+step*(n+.5));if(y+Math.max(4,step*.3)>=sc.cv.height)break;
-  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.55))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
+  const y=Math.round((H[start]||0)+step*n+Math.max(3,step*.08));if(y+Math.max(4,step*.65)>=sc.cv.height)break;
+  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.65))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
   for(let i=0;i<data.length;i+=4)if(data[i]<175)dark++;
   samples.push(dark);
  }
