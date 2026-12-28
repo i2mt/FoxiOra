@@ -153,7 +153,7 @@ function scanBodyBands(){
  // If grid-derived segmentation is sparse or empty, use independent ink projection
  // across the names field and representative date cells as a recovery path.
  const content=scanContentBands();
- if(content.length>bands.length&&content.length>=2)return content;
+ if(content.length>=2&&(content.length>bands.length||bands.length>content.length*1.6))return content;
  return bands
 }
 function setNameBounds(bounds){
