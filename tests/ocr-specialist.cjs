@@ -9,3 +9,31 @@ test('a matching independent specialist can resolve a pending valid symbol witho
 test('specialist initialization failure preserves the general OCR result',async()=>{const {run,context}=app();context.Tesseract={createWorker:async()=>{throw Error('unavailable')}};context.mock={};context.cv=fixture('D');run("sc.cv=cv;recognizeBaseShift=async()=>({text:'D',c:96,uncertain:false})");const r=await run('recognizeShift(S.wps[0],mock,20,20,100,60)');assert.equal(r.text,'D');assert.equal(r.uncertain,false)});
 
 test('an exact human-confirmed symbol is reused automatically and approximate matches remain pending',async()=>{const {run,context}=app();context.cv=fixture('D');context.mock={setParameters:async()=>{},recognize:async()=>({data:{text:'E',confidence:99}})};run("sc.cv=cv;var f=visualFeature(glyph(20,20,100,60).canvas);rememberExample('glyphs','w1',f,'X','D')");let r=await run('recognizeShift(S.wps[0],mock,20,20,100,60)');assert.equal(r.text,'D');assert.equal(r.uncertain,false);assert.equal(r.rememberedExact,true);run("S.ocrMemory.glyphs[0].feature.bits=S.ocrMemory.glyphs[0].feature.bits.replace(/[1-9a-f]/,x=>x==='a'?'b':'a')");r=await run('recognizeShift(S.wps[0],mock,20,20,100,60)');assert.equal(r.text,'D');assert.equal(r.uncertain,true)});
+
+test('canceling while the specialist worker initializes rejects the scan and terminates the late worker',async()=>{
+ const {run,context}=app();let resolveWorker,terminated=0;
+ context.cv=fixture('D');
+ context.Tesseract={createWorker:()=>new Promise(resolve=>{resolveWorker=resolve})};
+ run("sc.cv=cv;recognizeBaseShift=async()=>({text:'D',c:96,uncertain:false,blank:false,rememberedExact:false})");
+ const pending=run('recognizeOCRShift(S.wps[0],{},20,20,100,60)');
+ await new Promise(resolve=>setImmediate(resolve));
+ run('scanGeneration++');
+ resolveWorker({setParameters:async()=>{},recognize:async()=>({data:{text:'D',confidence:99}}),terminate:async()=>{terminated++}});
+ await assert.rejects(pending,/Scan cancelled/);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(terminated,1);
+});
+
+test('canceling during specialist parameter setup prevents a recognition result from being published',async()=>{
+ const {run,context}=app();let release,recognitions=0,terminated=0;
+ context.cv=fixture('D');
+ context.Tesseract={createWorker:async()=>({setParameters:()=>new Promise(resolve=>{release=resolve}),recognize:async()=>{recognitions++;return{data:{text:'D',confidence:99}}},terminate:async()=>{terminated++}})};
+ run("sc.cv=cv;recognizeBaseShift=async()=>({text:'D',c:96,uncertain:false,blank:false,rememberedExact:false})");
+ const pending=run('recognizeOCRShift(S.wps[0],{},20,20,100,60)');
+ await new Promise(resolve=>setImmediate(resolve));
+ run('scanGeneration++');
+ await assert.rejects(pending,/Scan cancelled/);
+ release();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(recognitions,0);
+});
