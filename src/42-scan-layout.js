@@ -19,14 +19,37 @@ function fitDateSequence(values){
 async function locateDateHeader(){
  const H=sc.hl,V=sc.vl,wk=await scanWorker('eng'),count=V.length-1;
  await wk.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:'7'});
- const probes=[...new Set(Array.from({length:Math.min(9,count)},(_,i)=>Math.round(i*(count-1)/Math.max(1,Math.min(9,count)-1))))];let best=null;
- for(let row=0;row<Math.min(4,H.length-1);row++){
-  const values=Array(count).fill(0),read=async i=>{const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),70);if(!gl.canvas)return;const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim();const v=/^\d{1,2}$/.test(text)?+text:0;values[i]=v>=1&&v<=31?v:0};
-  for(const i of probes)await read(i);
-  let fit=fitDateSequence(values);if(!best||fit.count>best.fit.count||fit.count===best.fit.count&&fit.span>best.fit.span)best={row,values,fit,read};
-  if(fit.count>=4&&fit.span>=6){for(let i=0;i<count;i++)if(!probes.includes(i))await read(i);fit=fitDateSequence(values);best={row,values,fit};if(fit.count>=4&&fit.span>=6)break}
+ // Date labels are not always in the first grid band: title, ward and staff headings
+ // may occupy several rows. Probe more header bands, then fully read the strongest
+ // candidates instead of committing to the first plausible sequence.
+ const probeCount=Math.min(13,count),probes=[...new Set(Array.from({length:probeCount},(_,i)=>Math.round(i*(count-1)/Math.max(1,probeCount-1))))],candidates=[];
+ for(let row=0;row<Math.min(7,H.length-1);row++){
+  const values=Array(count).fill(0);
+  for(const i of probes){
+   const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values);
+  candidates.push({row,values,fit,probeScore:fit.count*4+fit.span});
  }
- const fit=best.fit;sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best.values;sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
+ candidates.sort((a,b)=>b.probeScore-a.probeScore||a.row-b.row);
+ let best=null;
+ for(const candidate of candidates.slice(0,Math.min(3,candidates.length))){
+  const values=Array(count).fill(0);
+  for(let i=0;i<count;i++){
+   const gl=glyph(...cellBounds(V[i],H[candidate.row],V[i+1],H[candidate.row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values),score=fit.count*4+fit.span;
+  if(!best||score>best.score)best={row:candidate.row,values,fit,score};
+  if(fit.count>=Math.min(8,Math.max(4,Math.floor(count*.45)))&&fit.span>=Math.min(10,count-1))break;
+ }
+ const fit=best?.fit||{count:0,span:0,direction:-1,offset:0};
+ sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best?.values||[];sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
 }
 function nameColumnCandidates(){
