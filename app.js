@@ -639,9 +639,9 @@ function nameColumnCandidates(){
  const widths=raw.slice(1).map((v,i)=>v-raw[i]),typical=scanMedian(widths),out=[];
  for(let i=0;i<widths.length;i++){
   let x0=raw[i],x1=raw[i+1];
-  if(days.length>=4){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
+  if(days.length>=3){if(x0<V[lo]&&x1>V[lo])x1=V[lo];else if(x0<V[hi+1]&&x1>V[hi+1])x0=V[hi+1];else if(x0>=V[lo]&&x1<=V[hi+1])continue}
   if(x1-x0<Math.max(10,typical*.6))continue;
-  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=4&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
+  const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=3&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
   const evidence=nameColumnInkEvidence([x0,x1]);
   out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence,inkEvidence:evidence,outside})
@@ -649,8 +649,8 @@ function nameColumnCandidates(){
  // A names field is sometimes divided by faint/false internal rules. Preserve
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
- if(days.length>=4){
-  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence,inkEvidence:evidence,outside:true,grouped:parts>1})};
+ if(days.length>=3){
+  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0),inkEvidence:evidence,outside:true,grouped:parts>1})};
   for(let parts=2;parts<=3;parts++){
    if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
    const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
