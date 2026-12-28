@@ -30,7 +30,7 @@ Each JSON array item represents one cell:
 - \`uncertain\`: whether the app sent the result to review.
 - \`evidence\`: optional per-pass evidence returned by the general OCR reader.
 
-The report includes exact accuracy, accepted-result coverage, selective accuracy, false-certainty rate, confidence bins, a confusion matrix, and per-variant results. A variant's coverage is measured against all cells, so a high accuracy with low coverage is not mistaken for a universally better pass.
+The report includes exact accuracy, accepted-result coverage, selective accuracy, false-certainty rate, confidence bins, expected calibration error, Brier score, a confusion matrix, and per-variant results. A variant's coverage is measured against all cells, so a high accuracy with low coverage is not mistaken for a universally better pass.
 
 Do not tune thresholds from the same cells used for the final report. Split verified examples by **photo**, not by cell, into a development set and a held-out test set; neighboring cells from one photograph are correlated. Preserve custom workplace code definitions and include blanks/off marks only when their ground truth is unambiguous.
 
