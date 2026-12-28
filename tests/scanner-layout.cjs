@@ -37,3 +37,28 @@ test('an unruled manual name column does not remove any mapped date column',()=>
 test('the picker offers a real crop preview and native labelled edge sliders',()=>{const a=geometry();a.run("sc.pages=[{cv,hl:sc.hl,vl:sc.vl,rawV:sc.vl,nameBounds:sc.nameBounds,headerRow:0,img:cv.toDataURL()}];sc.wp='w1';tab='scan';openNameColumn(0)");assert.ok(a.document.querySelector('.name-column-preview img').getAttribute('src').startsWith('data:image/'));assert.equal(a.document.querySelectorAll('.name-column-adjust input[type=range]').length,2);assert.equal(a.document.querySelector('#name-column-left').getAttribute('dir'),'ltr')});
 test('switching scan pages uses the selected page photo while preserving its column geometry',()=>{const a=app();a.run("sc.img='previous';sc.pages=[{cv:{width:1000},img:'selected',nameBounds:[800,1000]}];usePage(0)");assert.equal(a.run('sc.img'),'selected');assert.deepEqual(Array.from(a.run('sc.nameBounds')),[800,1000])});
 test('a successful manual column correction clears a previous failure message',async()=>{const a=geometry();a.run("sc.pages=[{cv,hl:sc.hl,vl:sc.vl,rawV:sc.vl,nameBounds:[320,440],dayAt:sc.dayAt,rows:[]}];sc.msg='old error';sc.columnPick={pi:0,bounds:[320,440]};sc.colleaguesOnly=false;readNameRows=async()=>{sc.rows=[{y0:40,y1:80}]};render=()=>{}");await a.run('applyNameColumn()');assert.equal(a.run('sc.msg'),'');assert.equal(a.run('sc.busy'),false);assert.equal(a.run('sc.pick'),true)});
+
+test('date detection searches below multiple title bands instead of assuming the header is in the first four rows',async()=>{const a=app();a.context.mock={setParameters:async()=>{},recognize:async c=>({data:{text:c.row===5&&c.i<31?String(c.i+1):'',confidence:99}})};a.run("sc.wk=mock;sc.vl=Array.from({length:33},(_,i)=>i*40);sc.hl=Array.from({length:9},(_,i)=>i*40);glyph=(x,y)=>({canvas:{i:Math.floor(x/40),row:Math.floor(y/40)}})");await a.run('locateDateHeader()');assert.equal(a.run('sc.headerRow'),5);assert.equal(a.run('sc.headerVotes'),31);assert.equal(a.run('sc.dayAt(30)'),31);assert.equal(a.run('sc.guess'),false)});
+test('date detection retains an explicit uncertain state when no row contains a reliable sequence',async()=>{const a=app();a.context.mock={setParameters:async()=>{},recognize:async()=>({data:{text:'',confidence:0}})};a.run("sc.wk=mock;sc.vl=[0,40,80,120,160,200];sc.hl=[0,40,80,120,160,200];glyph=()=>({canvas:{}})");await a.run('locateDateHeader()');assert.equal(a.run('sc.guess'),true);assert.equal(a.run('sc.headerRow'),-1);assert.equal(a.run('sc.headerVotes'),0)});
+
+test('layout accepts a complete weak grid when the strong-line pass misses it',()=>{const a=geometry();const vertical=Array.from({length:12},(_,i)=>i*40);const horizontal=Array.from({length:7},(_,i)=>i*40);a.run("setLayout(cv,{th:0,ox:0,oy:0,W2:440,H2:280,hl:[],hl2:"+JSON.stringify(horizontal)+",vl:[],vl2:"+JSON.stringify(vertical)+"})");assert.deepEqual(Array.from(a.run('sc.rawV')),vertical);assert.deepEqual(Array.from(a.run('sc.hl')),horizontal);assert.ok(a.run('sc.vl.length>=8'))});
+
+test('split name-column intervals are offered as a joined candidate beside the date grid',()=>{const a=app();a.run("sc.cv={width:440};sc.vl=[0,40,80,120,160,200];sc.rawV=sc.vl;sc.guess=false;sc.y=2026;sc.m=10;sc.dayAt=i=>i-1;S.cal='g'");assert.deepEqual(Array.from(a.run('nameColumnCandidates()[0].bounds')),[0,80]);assert.equal(a.run('nameColumnCandidates()[0].grouped'),true)});
+
+test('content projection recovers staff rows when horizontal borders are absent',()=>{const a=geometry();a.run('sc.hl=[0,240];sc.headerRow=0');for(const y of [40,80,120,160])inkRow(a,y);assert.equal(a.run('scanBodyBands().length'),4);const bands=JSON.parse(a.run('JSON.stringify(scanBodyBands())'));assert.ok(bands[0][0]<55&&bands[0][1]>67);assert.ok(bands.at(-1)[0]<175&&bands.at(-1)[1]>187)});
+test('content projection does not invent rows from a blank roster body',()=>{const a=geometry();a.run('sc.hl=[0,240];sc.headerRow=0');assert.deepEqual(JSON.parse(a.run('JSON.stringify(scanContentBands())')),[])});
+
+test('names-column evidence rewards repeated text-like ink over a blank candidate',()=>{const a=geometry(),x=a.context.cv.getContext('2d');for(const y of [45,85,125,165]){for(let k=0;k<5;k++)x.fillRect(326+k*18,y,12,8)}assert.ok(a.run('nameColumnInkEvidence([320,440])')>a.run('nameColumnInkEvidence([0,80])'))});
+
+test('content segmentation replaces grid bands that substantially over-split staff rows',()=>{const a=geometry();a.run('sc.hl=Array.from({length:13},(_,i)=>i*20);sc.headerRow=0');for(const y of [40,80,120,160])inkRow(a,y);assert.equal(a.run('scanBodyBands().length'),4)});
+
+test('illumination normalization reduces broad left-to-right shadow gradients',()=>{
+ const a=app(),cv=createCanvas(440,120),x=cv.getContext('2d'),g=x.createLinearGradient(0,0,440,0);
+ g.addColorStop(0,'rgb(125,125,125)');g.addColorStop(1,'rgb(235,235,235)');x.fillStyle=g;x.fillRect(0,0,440,120);
+ x.fillStyle='#111';x.font='bold 34px sans-serif';x.fillText('N D E M',100,75);
+ a.context.cv=cv;a.run('enhance(cv)');
+ const out=cv.getContext('2d').getImageData(0,0,440,120).data;
+ const left=out[(20*440+20)*4],right=out[(20*440+420)*4];
+ assert.ok(Math.abs(left-right)<18,`background mismatch remained: ${left} vs ${right}`);
+ assert.ok(out[(55*440+120)*4]<left-80,'dark roster glyph should remain distinct from paper');
+});

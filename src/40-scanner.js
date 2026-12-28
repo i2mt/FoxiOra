@@ -25,10 +25,23 @@ const lev=(a,b)=>{const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;
 const cleanCode=t=>{t=t.replace(/م/g,'M').replace(/[—–_−]/g,'-').replace(/[|!\[\]()]/g,'');return /^-+$/.test(t)?'-':/^off$/i.test(t)?'OFF':t};
 const BASE=()=>new URL('vendor/',location.href).href;
 const P=(t,p)=>{sc.status=t;if(p!=null)sc.progress=Math.max(0,Math.min(100,Math.round(p*100)));const e=$('#prog');if(e){e.textContent=t;tr(e)}const b=$('#pbar');if(b){b.setAttribute('aria-valuenow',sc.progress||0);b.querySelector('i').style.width=(sc.progress||0)+'%'}const fox=$('.scan-fox');if(fox)fox.style.setProperty('--loading-progress',(sc.progress||0)+'%')};
-function enhance(cv){const x=cv.getContext('2d'),im=x.getImageData(0,0,cv.width,cv.height),d=im.data,h=new Uint32Array(256);
-  for(let i=0;i<d.length;i+=4){const g=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)|0;d[i]=g;h[g]++}
-  const n=d.length/4;let a=0,lo=0,hi=255;for(;lo<255&&(a+=h[lo])<n*.02;lo++);a=0;for(;hi>0&&(a+=h[hi])<n*.02;hi--);const k=255/Math.max(1,hi-lo);
-  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)}
+function enhance(cv){
+  const x=cv.getContext('2d'),w=cv.width,h=cv.height,im=x.getImageData(0,0,w,h),d=im.data;
+  // Estimate the slowly varying paper/background illumination at low resolution.
+  // This removes shadows and phone-camera vignetting without erasing fine text.
+  const scale=32,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
+  bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
+  const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
+  for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
+  // Separable 7-tap box blur on the coarse illumination map.
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
+  const hist=new Uint32Array(256);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
+  const n=w*h;let a=0,lo=0,hi=255;for(;lo<255&&(a+=hist[lo])<n*.01;lo++);a=0;for(;hi>0&&(a+=hist[hi])<n*.01;hi--);const k=255/Math.max(1,hi-lo);
+  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)
+}
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
  const W1=w+1,I=new Float64Array(W1*(h+1));
@@ -137,8 +150,12 @@ const gridOf=(cv,threshold=.3)=>gridScan(cv.getContext('2d').getImageData(0,0,cv
 function setLayout(cv,G){const c=Math.cos(G.th),s=Math.sin(G.th),n=document.createElement('canvas');n.width=G.W2;n.height=G.H2;const x=n.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,n.width,n.height);x.setTransform(c,-s,s,c,G.ox,G.oy);x.drawImage(cv,0,0);sc.cv=n;
   const sm=document.createElement('canvas');sm.width=1200;sm.height=1200*n.height/n.width;sm.getContext('2d').drawImage(n,0,0,sm.width,sm.height);sc.img=sm.toDataURL('image/jpeg',.7);
   sc.dbg=cv.width+'×'+cv.height+' '+(G.th*57.3).toFixed(1)+'° H'+G.hl.length+' V'+G.vl.length;
-  if(Math.max(G.hl.length,G.hl2?.length||0)<5||G.vl.length<8)throw Error('Table lines not found. Retake the photo flat and fully in view.');
-  sc.rawV=removeSplitLines(G.vl);sc.hl=recoverRowLines(G.hl,G.hl2);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
+  const horizontal=G.hl.length>=5?G.hl:(G.hl2||[]),vertical=G.vl.length>=8?G.vl:(G.vl2||[]);
+  if(horizontal.length<5||vertical.length<8)throw Error('Table lines not found. Retake the photo flat and fully in view.');
+  // Faint grid lines are useful structural evidence too. Prefer strong lines when
+  // sufficient, but do not reject a readable table just because the strong pass
+  // missed most of its vertical or horizontal rules.
+  sc.rawV=removeSplitLines(vertical);sc.hl=recoverRowLines(horizontal,G.hl2);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
 const tick=()=>new Promise(r=>setTimeout(r,30));
 const usePage=pi=>{const p=sc.pages[pi];Object.assign(sc,{cv:p.cv,img:p.img||sc.img,hl:p.hl,vl:p.vl,dayAt:p.dayAt,nameCol:p.nameCol,dr:p.dr,guess:p.guess,dbg:p.dbg,rawV:p.rawV,nameBounds:p.nameBounds,headerRow:p.headerRow,headerValues:p.headerValues,dayOffset:p.dayOffset,nameLayoutUncertain:p.nameLayoutUncertain,nameLanguage:p.nameLanguage})};
 async function readPage(f){const run=scanGeneration;const sourceKey=await scanAwait(importSourceKey(f),run);let img;if(f.getContext)img=f;else try{img=await scanAwait(createImageBitmap(f,{imageOrientation:'from-image'}),run)}catch(e){scanCheck(run);img=await scanAwait(createImageBitmap(f),run)}
@@ -147,7 +164,7 @@ async function readPage(f){const run=scanGeneration;const sourceKey=await scanAw
   P('Finding the table…',.2);
   // A ward may have more rows than dates: row count is not an orientation cue.
   let best=null;const preferred=cv.height>cv.width?90:0;
-  for(const angle of (f.getContext?[0]:[0,90,180,270])){const rotated=angle?turn(cv,angle):cv,G=await scanGrid(rotated,f.getContext ? .18 : .3,run);scanCheck(run);if(Math.max(G.hl.length,G.hl2?.length||0)<5||G.vl.length<8)continue;setLayout(rotated,G);await scanAwait(structure(false),run);scanCheck(run);const candidate={cv:rotated,G,score:sc.headerVotes||0,header:{headerVotes:sc.headerVotes,headerRow:sc.headerRow,headerValues:sc.headerValues,guess:sc.guess,dr:sc.dr,dayOffset:sc.dayOffset}};if(!best||!sc.guess&&best.header.guess||sc.guess===best.header.guess&&(candidate.score>best.score||candidate.score===best.score&&angle===preferred))best=candidate;if(!sc.guess)break}
+  for(const angle of (f.getContext?[0]:[0,90,180,270])){const rotated=angle?turn(cv,angle):cv,G=await scanGrid(rotated,f.getContext ? .18 : .3,run);scanCheck(run);if(Math.max(G.hl.length,G.hl2?.length||0)<5||Math.max(G.vl.length,G.vl2?.length||0)<8)continue;setLayout(rotated,G);await scanAwait(structure(false),run);scanCheck(run);const candidate={cv:rotated,G,score:sc.headerVotes||0,header:{headerVotes:sc.headerVotes,headerRow:sc.headerRow,headerValues:sc.headerValues,guess:sc.guess,dr:sc.dr,dayOffset:sc.dayOffset}};if(!best||!sc.guess&&best.header.guess||sc.guess===best.header.guess&&(candidate.score>best.score||candidate.score===best.score&&angle===preferred))best=candidate;if(!sc.guess)break}
   if(!best)throw Error('Table lines not found. Retake the photo flat and fully in view.');
   setLayout(best.cv,best.G);await scanAwait(structure(true,best.header),run);scanCheck(run);
   sc.pages.push({sourceKey,source,cv:sc.cv,img:sc.img,hl:sc.hl,vl:sc.vl,dayAt:sc.dayAt,nameCol:sc.nameCol,dr:sc.dr,guess:sc.guess,dbg:sc.dbg,rows:sc.rows,rawV:sc.rawV,nameBounds:sc.nameBounds,headerRow:sc.headerRow,headerValues:sc.headerValues,dayOffset:sc.dayOffset,nameLayoutUncertain:sc.nameLayoutUncertain,nameLanguage:sc.nameLanguage});}

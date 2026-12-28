@@ -19,15 +19,52 @@ function fitDateSequence(values){
 async function locateDateHeader(){
  const H=sc.hl,V=sc.vl,wk=await scanWorker('eng'),count=V.length-1;
  await wk.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:'7'});
- const probes=[...new Set(Array.from({length:Math.min(9,count)},(_,i)=>Math.round(i*(count-1)/Math.max(1,Math.min(9,count)-1))))];let best=null;
- for(let row=0;row<Math.min(4,H.length-1);row++){
-  const values=Array(count).fill(0),read=async i=>{const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),70);if(!gl.canvas)return;const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim();const v=/^\d{1,2}$/.test(text)?+text:0;values[i]=v>=1&&v<=31?v:0};
-  for(const i of probes)await read(i);
-  let fit=fitDateSequence(values);if(!best||fit.count>best.fit.count||fit.count===best.fit.count&&fit.span>best.fit.span)best={row,values,fit,read};
-  if(fit.count>=4&&fit.span>=6){for(let i=0;i<count;i++)if(!probes.includes(i))await read(i);fit=fitDateSequence(values);best={row,values,fit};if(fit.count>=4&&fit.span>=6)break}
+ // Date labels are not always in the first grid band: title, ward and staff headings
+ // may occupy several rows. Probe more header bands, then fully read the strongest
+ // candidates instead of committing to the first plausible sequence.
+ const probeCount=Math.min(13,count),probes=[...new Set(Array.from({length:probeCount},(_,i)=>Math.round(i*(count-1)/Math.max(1,probeCount-1))))],candidates=[];
+ for(let row=0;row<Math.min(7,H.length-1);row++){
+  const values=Array(count).fill(0);
+  for(const i of probes){
+   const gl=glyph(...cellBounds(V[i],H[row],V[i+1],H[row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values);
+  candidates.push({row,values,fit,probeScore:fit.count*4+fit.span});
  }
- const fit=best.fit;sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best.values;sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
+ candidates.sort((a,b)=>b.probeScore-a.probeScore||a.row-b.row);
+ let best=null;
+ for(const candidate of candidates.slice(0,Math.min(3,candidates.length))){
+  const values=Array(count).fill(0);
+  for(let i=0;i<count;i++){
+   const gl=glyph(...cellBounds(V[i],H[candidate.row],V[i+1],H[candidate.row+1]),76);
+   if(!gl.canvas)continue;
+   const result=await wk.recognize(gl.canvas),text=nrm(result.data.text||'').trim(),v=/^\d{1,2}$/.test(text)?+text:0;
+   values[i]=v>=1&&v<=31?v:0;
+  }
+  const fit=fitDateSequence(values),score=fit.count*4+fit.span;
+  if(!best||score>best.score)best={row:candidate.row,values,fit,score};
+  if(fit.count>=Math.min(8,Math.max(4,Math.floor(count*.45)))&&fit.span>=Math.min(10,count-1))break;
+ }
+ const fit=best?.fit||{count:0,span:0,direction:-1,offset:0};
+ sc.headerVotes=fit.count;sc.headerRow=fit.count>=3?best.row:-1;sc.headerValues=best?.values||[];sc.guess=fit.count<4||fit.span<6;sc.dr=sc.guess?-1:fit.direction;sc.dayOffset=sc.guess?V.length-5:fit.offset;
  const offset=sc.dayOffset,direction=sc.dr;sc.dayAt=i=>offset+direction*i
+}
+function nameColumnInkEvidence(bounds){
+ if(!sc.cv||!bounds||bounds[1]-bounds[0]<6)return 0;
+ const ctx=sc.cv.getContext('2d'),x=Math.max(0,Math.floor(bounds[0]+(bounds[1]-bounds[0])*.08)),w=Math.max(1,Math.min(sc.cv.width-x,Math.floor((bounds[1]-bounds[0])*.84)));
+ const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]))||Math.max(12,sc.cv.height/24),samples=[];
+ for(let n=0;n<Math.min(10,Math.max(3,Math.floor((sc.cv.height-(H[start]||0))/step)));n++){
+  const y=Math.round((H[start]||0)+step*(n+.5));if(y+Math.max(4,step*.3)>=sc.cv.height)break;
+  const h=Math.max(4,Math.min(sc.cv.height-y,Math.floor(step*.55))),data=ctx.getImageData(x,y,w,h).data;let dark=0;
+  for(let i=0;i<data.length;i+=4)if(data[i]<175)dark++;
+  samples.push(dark);
+ }
+ if(!samples.length)return 0;
+ const typical=scanMedian(samples),active=samples.filter(v=>v>=Math.max(3,w*.002)).length/samples.length;
+ return Math.min(4,typical/Math.max(8,w*.025))*Math.min(1,active/.45)
 }
 function nameColumnCandidates(){
  const raw=nameColumnEdges(sc),V=sc.vl,dayCount=scanDateCount();
@@ -39,9 +76,20 @@ function nameColumnCandidates(){
   if(x1-x0<Math.max(10,typical*.6))continue;
   const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=4&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
-  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0),outside})
+  const evidence=nameColumnInkEvidence([x0,x1]);
+  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence,inkEvidence:evidence,outside})
  }
- return out.sort((a,b)=>b.score-a.score).slice(0,4)
+ // A names field is sometimes divided by faint/false internal rules. Preserve
+ // adjacent spans beside the date grid as candidates instead of treating every
+ // narrow fragment as a separate column.
+ if(days.length>=4){
+  const addSpan=(x0,x1,parts)=>{const width=x1-x0;if(width<Math.max(10,typical*.8)||width>Math.min(typical*3.5,(sc.cv?.width||width)*.38))return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence,inkEvidence:evidence,outside:true,grouped:parts>1})};
+  for(let parts=2;parts<=3;parts++){
+   if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
+   const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
+  }
+ }
+ return out.sort((a,b)=>b.score-a.score).slice(0,6)
 }
 function usableName(value,w=wp(sc.wp)){
  const text=cleanName(value).replace(/^[\d۰-۹٠-٩\s.،:؛()\-]+/,'').trim(),key=nn(text);
@@ -68,6 +116,29 @@ function occupiedRosterRow(y0,y1){
  const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
  return samples.filter(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1)).length>=Math.min(2,samples.length)&&samples.length>0
 }
+function scanContentBands(){
+ if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
+ const width=sc.cv.width,height=sc.cv.height,ctx=sc.cv.getContext('2d'),left=Math.max(0,sc.nameBounds[0]),right=Math.min(width,sc.nameBounds[1]);
+ if(right-left<8)return [];
+ const dateCols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ if(!dateCols.length)return [];
+ const picks=[dateCols[Math.floor(dateCols.length*.15)],dateCols[Math.floor(dateCols.length*.4)],dateCols[Math.floor(dateCols.length*.7)],dateCols[Math.floor(dateCols.length*.9)]].filter((v,i,a)=>v!==undefined&&a.indexOf(v)===i);
+ const zones=[[left+(right-left)*.08,left+(right-left)*.92],...picks.map(i=>[sc.vl[i]+(sc.vl[i+1]-sc.vl[i])*.2,sc.vl[i+1]-(sc.vl[i+1]-sc.vl[i])*.2])].filter(([a,b])=>b-a>=3);
+ if(zones.length<2)return [];
+ const projection=new Uint16Array(height);
+ for(const [x0,x1] of zones){
+  const x=Math.max(0,Math.floor(x0)),w=Math.max(1,Math.min(width-x,Math.floor(x1)-x));
+  const data=ctx.getImageData(x,0,w,height).data;
+  for(let y=0;y<height;y++){let ink=0;for(let xx=0;xx<w;xx++){const k=(y*w+xx)*4;if(data[k]<175)ink++}if(ink>=Math.max(2,w*.012))projection[y]++}
+ }
+ const active=[];for(let y=0;y<height;y++)if(projection[y]>=2)active.push(y);
+ if(active.length<4)return [];
+ const runs=[];let a=active[0],b=a;for(let i=1;i<active.length;i++){if(active[i]-b<=2)b=active[i];else{runs.push([a,b+1]);a=b=active[i]}}runs.push([a,b+1]);
+ const heights=runs.map(([a,b])=>b-a),typical=scanMedian(heights)||8,merged=[];
+ for(const run of runs){const last=merged.at(-1);if(last&&run[0]-last[1]<=Math.max(3,typical*.85))last[1]=run[1];else merged.push([...run])}
+ const minHeight=Math.max(3,typical*.35),pad=Math.max(3,Math.round(typical*.65));
+ return merged.filter(([a,b])=>b-a>=minHeight).map(([a,b])=>[Math.max(0,a-pad),Math.min(height,b+pad)]).filter(([a,b])=>occupiedRosterRow(a,b));
+}
 function scanBodyBands(){
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i])),bands=[];
  for(let i=start;i<H.length-1;i++){
@@ -79,6 +150,10 @@ function scanBodyBands(){
  }
  // Faint lower borders must not cut the roster in half. Extend only over actual row content.
  if(step&&sc.nameBounds&&sc.cv){let misses=0;for(let y=H.at(-1);y+step<=sc.cv.height&&misses<2;y+=step){if(occupiedRosterRow(y,y+step)){bands.push([y,y+step]);misses=0}else misses++}}
+ // If grid-derived segmentation is sparse or empty, use independent ink projection
+ // across the names field and representative date cells as a recovery path.
+ const content=scanContentBands();
+ if(content.length>=2&&(content.length>bands.length||bands.length>content.length*1.6))return content;
  return bands
 }
 function setNameBounds(bounds){
