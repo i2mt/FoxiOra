@@ -171,7 +171,7 @@ function staffNameSuggestion(w,raw){if(S.learnOCR===false)return null;const key=
 function specialistSupports(w){return (w.codes||[]).filter(c=>c.type!=='off').every(c=>/^[DENnMS]+$/.test(c.code)&&(c.aliases||[]).every(a=>/^[DENnMS]+$/.test(a)))}
 async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
  const run=scanGeneration,base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);scanCheck(run);
- if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return {...base,expertEvidence};
+ if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return base;
  try{
   const expertEvidence=[];
   if(!sc.expertWk){
@@ -190,8 +190,8 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   if(confidence<90)return {...base,expertEvidence};
   const modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1),off=cs.every(c=>c.type==='off');
   if(off&&!modern.dash&&!legacy.dash)return {...base,expert:value,expertEvidence};
-  if(cs.some(c=>c.type==='off')&&cs.some(c=>c.type!=='off'))return base;
-  if(cs.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05)return base;
+  if(cs.some(c=>c.type==='off')&&cs.some(c=>c.type!=='off'))return {...base,expertEvidence};
+  if(cs.length>1&&modern.shape&&modern.shape.bw/modern.shape.bh<1.05)return {...base,expertEvidence};
   // The raw square can fail line segmentation even when its symbol reading is
   // correct. Check the independently cleaned ink before discarding that result.
   let agreement=base.persianEvidence&&value==='M';
@@ -206,7 +206,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   if(!agreement){
    // A proposed label is still reviewable, never silently confirmed or learned.
    if(!base.text||base.c<20)return {...base,text:value,c:Math.min(70,confidence),uncertain:true,expert:value,expertEvidence};
-   return {...base,expert:value};
+   return {...base,expert:value,expertEvidence};
   }
   if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value,expertEvidence};
   if(base.suggestion&&base.suggestion!==value)return {...base,expert:value};
