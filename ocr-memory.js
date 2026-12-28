@@ -170,12 +170,18 @@ function staffNameSuggestion(w,raw){if(S.learnOCR===false)return null;const key=
 // check. Expert guesses are never remembered as confirmed training labels.
 function specialistSupports(w){return (w.codes||[]).filter(c=>c.type!=='off').every(c=>/^[DENnMS]+$/.test(c.code)&&(c.aliases||[]).every(a=>/^[DENnMS]+$/.test(a)))}
 async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
- const base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);
+ const run=scanGeneration,base=await recognizeBaseShift(w,wk,x0,y0,x1,y1);scanCheck(run);
  if(base.rememberedExact||base.blank||!specialistSupports(w)||typeof Tesseract==='undefined'||sc.expertError)return base;
  try{
-  if(!sc.expertWk){const B=BASE();sc.expertWk=await Tesseract.createWorker('ora',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true})}
-  const expert=sc.expertWk,cv=document.createElement('canvas');cv.width=84;cv.height=84;cv.getContext('2d').drawImage(sc.cv,x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0),0,0,84,84);await expert.setParameters({tessedit_pageseg_mode:'13',tessedit_char_whitelist:codeTokens(w)});
-  const read=await expert.recognize(cv),value=normalizeOCR(w,read.data.text),cs=value&&parse(w,value),confidence=read.data.confidence||0;
+  if(!sc.expertWk){
+   const B=BASE(),pending=Tesseract.createWorker('ora',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true});
+   const expert=await scanAwait(pending,run);scanCheck(run);
+   if(run!==scanGeneration){await expert.terminate().catch(()=>{});scanCheck(run)}
+   sc.expertWk=expert;
+  }
+  const expert=sc.expertWk,cv=document.createElement('canvas');cv.width=84;cv.height=84;cv.getContext('2d').drawImage(sc.cv,x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0),0,0,84,84);
+  await scanAwait(expert.setParameters({tessedit_pageseg_mode:'13',tessedit_char_whitelist:codeTokens(w)}),run);
+  const read=await scanAwait(expert.recognize(cv),run);scanCheck(run);const value=normalizeOCR(w,read.data.text),cs=value&&parse(w,value),confidence=read.data.confidence||0;
   if(!cs||confidence<85)return base;
   if(base.text===value&&!base.uncertain&&base.c>=80)return {...base,expert:value};
   if(confidence<90)return base;
@@ -189,7 +195,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   const canvases=[cv,...(modern.canvas?[modern.canvas]:[])];
   for(const candidate of canvases){
    if(agreement)break;
-   await expert.setParameters({tessedit_pageseg_mode:'7'});const check=await expert.recognize(candidate);
+   await scanAwait(expert.setParameters({tessedit_pageseg_mode:'7'}),run);const check=await scanAwait(expert.recognize(candidate),run);scanCheck(run);
    agreement=normalizeOCR(w,check.data.text)===value&&(check.data.confidence||0)>=85;
   }
   if(!agreement){
@@ -200,5 +206,5 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value};
   if(base.suggestion&&base.suggestion!==value)return {...base,expert:value};
   return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value};
- }catch(e){sc.expertError=e.message;return base}
+ }catch(e){if(run!==scanGeneration||e.message==='Scan cancelled')throw e;sc.expertError=e.message;return base}
 }
