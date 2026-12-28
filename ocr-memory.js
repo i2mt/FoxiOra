@@ -175,6 +175,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
  try{
   if(!sc.expertWk){
    const B=BASE(),pending=Tesseract.createWorker('ora',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true});
+   pending.then(worker=>{if(run!==scanGeneration)worker.terminate().catch(()=>{})},()=>{});
    const expert=await scanAwait(pending,run);scanCheck(run);
    if(run!==scanGeneration){await expert.terminate().catch(()=>{});scanCheck(run)}
    sc.expertWk=expert;
