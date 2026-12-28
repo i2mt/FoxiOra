@@ -209,7 +209,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
    return {...base,expert:value,expertEvidence};
   }
   if(base.text&&parse(w,base.text)&&base.text!==value&&base.c>=30)return {...base,c:Math.min(72,base.c),uncertain:true,expert:value,expertEvidence};
-  if(base.suggestion&&base.suggestion!==value)return {...base,expert:value};
+  if(base.suggestion&&base.suggestion!==value)return {...base,expert:value,expertEvidence};
   return {...base,text:value,c:Math.min(90,confidence),uncertain:false,expert:value,expertEvidence};
  }catch(e){if(run!==scanGeneration||e.message==='Scan cancelled')throw e;sc.expertError=e.message;return base}
 }
