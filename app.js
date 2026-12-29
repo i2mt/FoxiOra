@@ -399,7 +399,7 @@ function enhance(cv){
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
   // Keep corrected grayscale in its native range; a global percentile stretch
   // can collapse near-uniform paper to black when ink covers under 1% of the page.
-  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.8));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
 }
 // Otsu thresholding works for sparse printed glyphs: unlike a low-percentile
 // cutoff it does not assume that ink occupies at least 5% of a cell.
