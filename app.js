@@ -397,10 +397,9 @@ function enhance(cv){
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
-  const hist=new Uint32Array(256);
-  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=flat;hist[Math.round(flat)]++}
-  const n=w*h;let a=0,lo=0,hi=255;for(;lo<255&&(a+=hist[lo])<n*.01;lo++);a=0;for(;hi>0&&(a+=hist[hi])<n*.01;hi--);const k=255/Math.max(1,hi-lo);
-  for(let i=0;i<d.length;i+=4){const g=Math.max(0,Math.min(255,(d[i]-lo)*k));d[i]=d[i+1]=d[i+2]=g}x.putImageData(im,0,0)
+  // Keep corrected grayscale in its native range; a global percentile stretch
+  // can collapse near-uniform paper to black when ink covers under 1% of the page.
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
 }
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
@@ -447,7 +446,7 @@ function ink(x0,y0,x1,y1){const w=x1-x0,h=y1-y0,d=sc.cv.getContext('2d').getImag
   if(n<w*h*.012)return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
 // Reads one cell robustly: grabs a slightly wider area, erases full-length grid lines, then crops tightly around the ink.
 function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.round(w*.22),my=Math.round(h*.08),X=Math.max(0,Math.round(x0-mx)),Y=Math.max(0,Math.round(y0-my)),W=Math.round(w+2*mx),H=Math.round(h+2*my);
-  const fallback=()=>{const raw=ink(x0,y0,x1,y1);if(raw.blank)return{blank:1};if(raw.dash)return{dash:1,shape:{bw:w*.4,bh:2,w,h},fallback:true};return{canvas:cropC(x0,y0,x1,y1,false,hg),nc:0,shape:{bw:w,bh:h,w,h},fallback:true}};
+  const fallback=()=>{const raw=ink(x0,y0,x1,y1),canvas=cropC(x0,y0,x1,y1,false,hg);if(raw.blank)return{blank:1,canvas,nc:0,fallback:true};if(raw.dash)return{dash:1,canvas,nc:0,shape:{bw:w*.4,bh:2,w,h},fallback:true};return{canvas,nc:0,shape:{bw:w,bh:h,w,h},fallback:true}};
   const d=source.getContext('2d').getImageData(X,Y,W,H).data,g=new Uint8Array(W*H);for(let i=0;i<g.length;i++)g[i]=d[i*4+3]?d[i*4]:255;
   const interior=[];for(let yy=my;yy<H-my;yy++)for(let xx=mx;xx<W-mx;xx++)interior.push(g[yy*W+xx]);const t=inkThreshold(interior);if(t===null)return fallback();
   const m=new Uint8Array(W*H);for(let i=0;i<m.length;i++)m[i]=g[i]<t?1:0;
