@@ -195,7 +195,7 @@ async function recognizeOCRShift(w,wk,x0,y0,x1,y1){
   // The raw square can fail line segmentation even when its symbol reading is
   // correct. Check the independently cleaned ink before discarding that result.
   let agreement=base.persianEvidence&&value==='M';
-  const canvases=[cv,...(modern.canvas?[modern.canvas]:[])];
+  const cleaned=modern.canvas||legacy.canvas,canvases=[cv,...(cleaned?[cleaned]:[])];
   for(const candidate of canvases){
    if(agreement)break;
    await scanAwait(expert.setParameters({tessedit_pageseg_mode:'7'}),run);const check=await scanAwait(expert.recognize(candidate),run);scanCheck(run);
