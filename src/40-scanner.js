@@ -40,7 +40,7 @@ function enhance(cv){
   // Keep the corrected grayscale in its native range. A global percentile
   // stretch can collapse an almost-uniform paper field to black when ink covers
   // less than 1% of the page, destroying the very strokes OCR needs.
-  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.8));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
 }
 // Otsu thresholding works for sparse printed glyphs: unlike a low-percentile
 // cutoff it does not assume that ink occupies at least 5% of a cell.
