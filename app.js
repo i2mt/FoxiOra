@@ -394,12 +394,30 @@ function enhance(cv){
   const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
   for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
   // Separable 7-tap box blur on the coarse illumination map.
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
-  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-1;k<=1;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
+  for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
   // Keep corrected grayscale in its native range; a global percentile stretch
   // can collapse near-uniform paper to black when ink covers under 1% of the page.
-  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.8));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
+}
+// Otsu thresholding works for sparse printed glyphs: unlike a low-percentile
+// cutoff it does not assume that ink occupies at least 5% of a cell.
+function inkThreshold(values){
+  if(!values||!values.length)return null;
+  const hist=new Uint32Array(256);let min=255,max=0,sum=0;
+  for(let i=0;i<values.length;i++){const v=Math.max(0,Math.min(255,Math.round(values[i])));hist[v]++;if(v<min)min=v;if(v>max)max=v;sum+=v}
+  if(max-min<12)return null;
+  let background=0,backgroundSum=0,best=-1,threshold=min;
+  for(let t=min;t<max;t++){
+    background+=hist[t];if(!background)continue;
+    const foreground=values.length-background;if(!foreground)break;
+    backgroundSum+=t*hist[t];
+    const meanB=backgroundSum/background,meanF=(sum-backgroundSum)/foreground;
+    const between=background*foreground*(meanB-meanF)*(meanB-meanF);
+    if(between>best){best=between;threshold=t}
+  }
+  return threshold+1;
 }
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
