@@ -40,7 +40,7 @@ function enhance(cv){
   // Keep the corrected grayscale in its native range. A global percentile
   // stretch can collapse an almost-uniform paper field to black when ink covers
   // less than 1% of the page, destroying the very strokes OCR needs.
-  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.12));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.8));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
 }
 function crop(cx,cy,w,h){const k=72/h,o=document.createElement('canvas');o.width=Math.round(w*k)+32;o.height=104;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(sc.cv,cx-w/2,cy-h/2,w,h,16,16,w*k,72);return o}
 function gridScan(d,w,h,lineThreshold=.3){
@@ -82,7 +82,7 @@ const cropC=(x0,y0,x1,y1,bin,hg=64)=>{const w=Math.max(1,x1-x0),h=Math.max(1,y1-
     for(let i=0;i<d.length;i+=4){const p=i/4,px=p%cw,py=(p/cw)|0,v=(d[i]<t&&px>m&&py>m&&px<cw-m&&py<ch-m)?0:255;d[i]=d[i+1]=d[i+2]=v}x.putImageData(im,20,20)}return o};
 // Classifies a cell by its ink: blank, a dash (day off) or something to OCR.
 function ink(x0,y0,x1,y1){const w=x1-x0,h=y1-y0,d=sc.cv.getContext('2d').getImageData(x0,y0,w,h).data,g=[];for(let i=0;i<d.length;i+=4)g.push(d[i]);
-  const s=[...g].sort((a,b)=>a-b),lo=s[s.length*.05|0],hi=s[s.length>>1];if(hi-lo<40)return{blank:1};const t=(lo+hi)/2;let n=0,a=w,b=h,c=0,e=0;
+  const t=inkThreshold(g);if(t===null)return{blank:1};let n=0,a=w,b=h,c=0,e=0;
   for(let i=0;i<g.length;i++)if(g[i]<t){n++;const x=i%w,y=i/w|0;a=Math.min(a,x);c=Math.max(c,x);b=Math.min(b,y);e=Math.max(e,y)}
   if(n<w*h*.012)return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
 // Reads one cell robustly: grabs a slightly wider area, erases full-length grid lines, then crops tightly around the ink.
@@ -110,8 +110,8 @@ function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.rou
 // The original letter crop is retained as an independent recognition candidate.
 function legacyGlyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.round(w*.22),my=Math.round(h*.08),X=Math.max(0,Math.round(x0-mx)),Y=Math.max(0,Math.round(y0-my)),W=Math.round(w+2*mx),H=Math.round(h+2*my);
   const d=source.getContext('2d').getImageData(X,Y,W,H).data,g=new Uint8Array(W*H);for(let i=0;i<g.length;i++)g[i]=d[i*4+3]?d[i*4]:255;
-  const so=[...g].sort((a,b)=>a-b),lo=so[W*H*.05|0],hi=so[W*H>>1];if(hi-lo<40)return{blank:1};
-  const t=(lo+hi)/2,m=new Uint8Array(W*H);for(let i=0;i<m.length;i++)m[i]=g[i]<t?1:0;
+  const t=inkThreshold(g);if(t===null)return{blank:1};
+  const m=new Uint8Array(W*H);for(let i=0;i<m.length;i++)m[i]=g[i]<t?1:0;
   for(let x=0;x<W;x++){let c=0;for(let y=0;y<H;y++)c+=m[y*W+x];if(c>H*.6&&(m[x]||m[W+x])&&(m[(H-1)*W+x]||m[(H-2)*W+x]))for(let k=-1;k<=1;k++)if(x+k>=0&&x+k<W)for(let y=0;y<H;y++)m[y*W+x+k]=0}
   for(let y=0;y<H;y++){let c=0;for(let x=0;x<W;x++)c+=m[y*W+x];if(c>W*.6&&true)for(let k=-1;k<=1;k++)if(y+k>=0&&y+k<H)for(let x=0;x<W;x++)m[(y+k)*W+x]=0}
   // keep only real glyph strokes: drop thin full-height/width line fragments and tiny specks
