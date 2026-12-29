@@ -22,6 +22,7 @@ function inkThreshold(gray) {
 }
 
 function visualFeature(canvas, kind = 'glyphs') {
+  if (!canvas || !canvas.width || !canvas.height || typeof canvas.getContext !== 'function') return null;
   const w = canvas.width, h = canvas.height;
   if (!w || !h) return null;
   const pixels = canvas.getContext('2d').getImageData(0, 0, w, h).data;
