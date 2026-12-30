@@ -60,5 +60,5 @@ test('illumination normalization reduces broad left-to-right shadow gradients',(
  const out=cv.getContext('2d').getImageData(0,0,440,120).data;
  const left=out[(20*440+20)*4],right=out[(20*440+420)*4];
  assert.ok(Math.abs(left-right)<18,`background mismatch remained: ${left} vs ${right}`);
- assert.ok(out[(55*440+120)*4]<left-80,'dark roster glyph should remain distinct from paper');
+ assert.ok(out[(55*440+120)*4]<left-80,`dark roster glyph should remain distinct from paper: glyph=${out[(55*440+120)*4]}, paper=${left}, right=${right}`);
 });
