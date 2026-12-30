@@ -55,7 +55,7 @@ test('content segmentation replaces grid bands that substantially over-split sta
 test('illumination normalization reduces broad left-to-right shadow gradients',()=>{
  const a=app(),cv=createCanvas(440,120),x=cv.getContext('2d'),g=x.createLinearGradient(0,0,440,0);
  g.addColorStop(0,'rgb(125,125,125)');g.addColorStop(1,'rgb(235,235,235)');x.fillStyle=g;x.fillRect(0,0,440,120);
- x.fillStyle='#111';x.font='bold 34px sans-serif';x.fillText('N D E M',100,75);
+ x.fillStyle='#111';x.fillRect(120,48,12,28);x.fillRect(132,48,12,5);x.fillRect(132,71,12,5);
  a.context.cv=cv;a.run('enhance(cv)');
  const out=cv.getContext('2d').getImageData(0,0,440,120).data;
  const left=out[(20*440+20)*4],right=out[(20*440+420)*4];
