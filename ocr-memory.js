@@ -153,7 +153,7 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
     if(uncertain)confidence=Math.min(72,confidence);
     await wk.setParameters({tessedit_pageseg_mode:'7'});
   }
-  if((!text||(uncertain||confidence<80)&&confidence<60)&&modern.canvas&&!sc.fallbackError){try{const persian=await recognizePersianLeave(w,modern.canvas);if(persian){text=persian.text;confidence=persian.c;raw=persian.raw;uncertain=true;persianEvidence=true;}}catch(e){sc.fallbackError=e.message;uncertain=true;confidence=0}}
+  if((!text||(uncertain||confidence<80)&&confidence<60)&&modern.canvas&&!sc.fallbackError&&!(rawInk.blank&&modern.blank&&legacy.blank)){try{const persian=await recognizePersianLeave(w,modern.canvas);if(persian){text=persian.text;confidence=persian.c;raw=persian.raw;uncertain=true;persianEvidence=true;}}catch(e){sc.fallbackError=e.message;uncertain=true;confidence=0}}
   if(y1-y0<10||(!modern.dash&&modern.shape&&modern.shape.bh<8)){uncertain=true;confidence=Math.min(65,confidence)}
   const remembered=recallExample('glyphs',w.id,feature);
   const suggestion=remembered&&parse(w,remembered.label)?remembered.label:'';
