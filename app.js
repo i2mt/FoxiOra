@@ -729,8 +729,17 @@ function scanContentBands(){
  const minHeight=Math.max(3,typical*.35),pad=Math.max(3,Math.round(typical*.65));
  return merged.filter(([a,b])=>b-a>=minHeight).map(([a,b])=>[Math.max(0,a-pad),Math.min(height,b+pad)]).filter(([a,b])=>occupiedRosterRow(a,b));
 }
+function scanBodyPitch(){
+ const cols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[sc.vl[i+1]-x]:[]);
+ const cellPitch=scanMedian(cols),linePitch=scanMedian(sc.hl.slice(Math.max(0,(sc.headerRow??0)+2)).map((y,i)=>y-sc.hl[Math.max(0,(sc.headerRow??0)+1)+i]));
+ // When horizontal rules have disappeared in groups, their spacing is a multiple
+ // of the actual row pitch. Date cells are approximately square on common rosters,
+ // so their median width provides an independent estimate of that missing pitch.
+ if(cellPitch&&linePitch>cellPitch*1.6){const multiple=Math.round(linePitch/cellPitch);if(multiple>=2&&multiple<=8&&Math.abs(linePitch/multiple-cellPitch)<cellPitch*.28)return cellPitch}
+ return linePitch||cellPitch
+}
 function scanBodyBands(){
- const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i])),bands=[];
+ const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanBodyPitch(),bands=[];
  for(let i=start;i<H.length-1;i++){
   const y0=H[i],y1=H[i+1],height=y1-y0,count=Math.round(height/step);
   if(height<Math.max(3,step*.28))continue;
