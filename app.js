@@ -731,7 +731,7 @@ function scanContentBands(){
 }
 function scanBodyPitch(){
  const cols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[sc.vl[i+1]-x]:[]);
- const cellPitch=scanMedian(cols),linePitch=scanMedian(sc.hl.slice(Math.max(0,(sc.headerRow??0)+2)).map((y,i)=>y-sc.hl[Math.max(0,(sc.headerRow??0)+1)+i]));
+ const start=Math.max(0,(sc.headerRow??0)+1),H=sc.hl,cellPitch=scanMedian(cols),linePitch=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]));
  // When horizontal rules have disappeared in groups, their spacing is a multiple
  // of the actual row pitch. Date cells are approximately square on common rosters,
  // so their median width provides an independent estimate of that missing pitch.
