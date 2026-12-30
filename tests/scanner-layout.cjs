@@ -66,3 +66,5 @@ test('illumination normalization reduces broad left-to-right shadow gradients',(
 });
 
 test('sparse horizontal rules use the independent date-cell pitch to recover every staff row',()=>{const a=geometry(),x=a.context.cv.getContext('2d');a.run("sc.vl=Array.from({length:23},(_,i)=>i*20);sc.nameBounds=[400,440];sc.dayAt=i=>i+1;sc.hl=[0,120,240];sc.headerRow=-1");for(const y of [0,20,40,60,80,100,120,140,160,180,200,220]){x.fillStyle='black';for(const px of [85,205,325,405])x.fillRect(px,y+6,10,7)}assert.equal(a.run('scanBodyPitch()'),20);assert.equal(a.run('scanBodyBands().length'),12)});
+
+test('regular horizontal row spacing remains authoritative over wider date columns',()=>{const a=geometry();a.run("sc.vl=Array.from({length:6},(_,i)=>i*80);sc.nameBounds=[320,440];sc.dayAt=i=>i+1;sc.hl=[0,40,80,120,160];sc.headerRow=0");assert.equal(a.run('scanBodyPitch()'),40)});
