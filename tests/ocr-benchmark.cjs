@@ -20,7 +20,7 @@ test('scan export contains only anonymous shift labels and numeric OCR evidence'
  const {run}=app();
  run("sc.cells=[{text:'D',c:91,uncertain:false,date:'2026-10-01',name:'Private name',img:'data:image/jpeg;base64,private',evidence:[{variant:'primary',psm:'7',text:'D',confidence:91,valid:true}],expertEvidence:[{variant:'expert-raw',psm:'13',text:'D',confidence:95,valid:true}]}]");
  const rows=JSON.parse(run('JSON.stringify(scanBenchmarkRows())'));
- assert.deepEqual(rows,[{expected:'',predicted:'D',confidence:91,uncertain:false,evidence:[
+ assert.deepEqual(rows,[{photoGroup:'',pageIndex:1,rowIndex:null,cellIndex:null,expected:'',predicted:'D',confidence:91,uncertain:false,evidence:[
   {variant:'primary',psm:'7',text:'D',confidence:91,valid:true},
   {variant:'expert-raw',psm:'13',text:'D',confidence:95,valid:true}
  ]}]);
