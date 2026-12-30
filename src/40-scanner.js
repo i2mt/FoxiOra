@@ -31,8 +31,11 @@ function enhance(cv){
   // This removes shadows and phone-camera vignetting without erasing fine text.
   const scale=8,bw=Math.max(2,Math.ceil(w/scale)),bh=Math.max(2,Math.ceil(h/scale)),bg=document.createElement('canvas');
   bg.width=bw;bg.height=bh;const bx=bg.getContext('2d');bx.drawImage(cv,0,0,bw,bh);
-  const bd=bx.getImageData(0,0,bw,bh).data,base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
-  for(let i=0;i<base.length;i++)base[i]=bd[i*4]*.3+bd[i*4+1]*.59+bd[i*4+2]*.11;
+  const base=new Float32Array(bw*bh),tmp=new Float32Array(bw*bh),smooth=new Float32Array(bw*bh);
+  // Use the brightest pixel in each small tile as the paper estimate. Averaging
+  // lets dark printed strokes contaminate the illumination map and then vanish
+  // during correction; a local maximum is robust to sparse roster text.
+  for(let gy=0;gy<bh;gy++)for(let gx=0;gx<bw;gx++){let v=0;const xa=gx*scale,ya=gy*scale,xb=Math.min(w,xa+scale),yb=Math.min(h,ya+scale);for(let yy=ya;yy<yb;yy++)for(let xx=xa;xx<xb;xx++){const i=(yy*w+xx)*4;v=Math.max(v,d[i]*.3+d[i+1]*.59+d[i+2]*.11)}base[gy*bw+gx]=v}
   // Separable 7-tap box blur on the coarse illumination map.
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
@@ -102,7 +105,7 @@ const cropC=(x0,y0,x1,y1,bin,hg=64)=>{const w=Math.max(1,x1-x0),h=Math.max(1,y1-
 function ink(x0,y0,x1,y1){const w=x1-x0,h=y1-y0,d=sc.cv.getContext('2d').getImageData(x0,y0,w,h).data,g=[];for(let i=0;i<d.length;i+=4)g.push(d[i]);
   const t=inkThreshold(g);if(t===null)return{blank:1};let n=0,a=w,b=h,c=0,e=0;
   for(let i=0;i<g.length;i++)if(g[i]<t){n++;const x=i%w,y=i/w|0;a=Math.min(a,x);c=Math.max(c,x);b=Math.min(b,y);e=Math.max(e,y)}
-  if(n<w*h*.012)return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
+  if(n<Math.max(4,w*h*.003))return{blank:1};return{dash:c-a+1>=w*.3&&e-b+1<=h*.22}}
 // Reads one cell robustly: grabs a slightly wider area, erases full-length grid lines, then crops tightly around the ink.
 function glyph(x0,y0,x1,y1,hg=80,source=sc.cv){const w=x1-x0,h=y1-y0,mx=Math.round(w*.22),my=Math.round(h*.08),X=Math.max(0,Math.round(x0-mx)),Y=Math.max(0,Math.round(y0-my)),W=Math.round(w+2*mx),H=Math.round(h+2*my);
   const fallback=()=>{const raw=ink(x0,y0,x1,y1),canvas=cropC(x0,y0,x1,y1,false,hg);if(raw.blank)return{blank:1,canvas,nc:0,fallback:true};if(raw.dash)return{dash:1,canvas,nc:0,shape:{bw:w*.4,bh:2,w,h},fallback:true};return{canvas,nc:0,shape:{bw:w,bh:h,w,h},fallback:true}};
