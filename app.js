@@ -702,7 +702,9 @@ function occupiedRosterRow(y0,y1){
  if(!sc.nameBounds||!rowHasInk(sc.nameBounds[0],y0,sc.nameBounds[1],y1))return false;
  const cols=sc.vl.slice(0,-1).flatMap((_,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
  const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
- return samples.filter(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1)).length>=Math.min(2,samples.length)&&samples.length>0
+ // Most roster cells are legitimate off-days or visually blank. A row is
+ // supported when its name and at least one representative shift cell contain ink.
+ return samples.some(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1))
 }
 function scanContentBands(){
  if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
@@ -732,9 +734,11 @@ function scanBodyBands(){
  for(let i=start;i<H.length-1;i++){
   const y0=H[i],y1=H[i+1],height=y1-y0,count=Math.round(height/step);
   if(height<Math.max(3,step*.28))continue;
-  const pieces=Array.from({length:Math.min(6,Math.max(1,count))},(_,j)=>[y0+height*j/count,y0+height*(j+1)/count]);
-  // Recover an erased separator only when names AND shift cells support each row.
-  if(count>=2&&count<=6&&Math.abs(height/count-step)<step*.2&&pieces.every(([a,b])=>occupiedRosterRow(a,b)))bands.push(...pieces);else bands.push([y0,y1])
+  const pieces=Array.from({length:Math.min(8,Math.max(1,count))},(_,j)=>[y0+height*j/count,y0+height*(j+1)/count]);
+  // A single blank/off-day sample must not make an entire multi-row band collapse
+  // into one giant colleague. Split only when most equal-pitch pieces are occupied.
+  const occupied=pieces.map(([a,b])=>occupiedRosterRow(a,b)),support=occupied.filter(Boolean).length;
+  if(count>=2&&count<=8&&Math.abs(height/count-step)<step*.2&&support>=Math.max(2,Math.ceil(count*.6)))bands.push(...pieces.filter((_,j)=>occupied[j]));else bands.push([y0,y1])
  }
  // Faint lower borders must not cut the roster in half. Extend only over actual row content.
  if(step&&sc.nameBounds&&sc.cv){let misses=0;for(let y=H.at(-1);y+step<=sc.cv.height&&misses<2;y+=step){if(occupiedRosterRow(y,y+step)){bands.push([y,y+step]);misses=0}else misses++}}
