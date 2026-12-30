@@ -122,11 +122,11 @@ async function recognizePersianLeave(w,canvas){
 }
 // Shared by the personal-row and colleague scans. Never globally map O/0 to D.
 async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
-  const source=cropC(x0,y0,x1,y1,false,80),modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1);
-  const feature=visualFeature(modern.canvas||source),preview=cropC(x0,y0,x1,y1,false,44).toDataURL('image/jpeg',.8);
+  const source=cropC(x0,y0,x1,y1,false,80),modern=glyph(x0,y0,x1,y1),legacy=legacyGlyph(x0,y0,x1,y1),rawInk=ink(x0,y0,x1,y1);
+  const feature=visualFeature((!modern.blank&&modern.canvas)||legacy.canvas||source),preview=cropC(x0,y0,x1,y1,false,44).toDataURL('image/jpeg',.8);
   let text='',confidence=0,raw='',uncertain=false,persianEvidence=false,candidates=[];
   if(modern.dash){text=parse(w,'-')?canonicalShift(w,'-'):'';confidence=text?90:0}
-  else if(modern.blank&&legacy.blank){text=w.blankMeansOff?offCode(w):'';uncertain=!text;confidence=text?90:0}
+  else if(rawInk.blank&&modern.blank&&legacy.blank){text=w.blankMeansOff?offCode(w):'';uncertain=!text;confidence=text?90:0}
   else{
     const read=async(canvas,psm,nc,variant)=>{
       await wk.setParameters({tessedit_pageseg_mode:psm});
@@ -138,7 +138,7 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
       const candidate={variant,psm,text:value,c:result.data.confidence||0,raw:result.data.text,valid:!!parsed&&!unsafeOff&&!implausibleCombo};
       candidates.push(candidate);return candidate;
     };
-    const first=await read(legacy.canvas||modern.canvas||source,'7',legacy.canvas?legacy.nc:modern.nc,'primary');
+    const primaryCanvas=legacy.canvas||(!modern.blank&&modern.canvas)||source,first=await read(primaryCanvas,'7',legacy.canvas?legacy.nc:modern.nc,'primary');
     if(!first.valid||first.c<85){
       if(legacy.canvas)await read(legacy.canvas,'3',legacy.nc,'legacy-block');
       if(!candidates.some(x=>x.valid&&x.c>=85)&&legacy.canvas)await read(legacy.canvas,'8',legacy.nc,'legacy-single');
@@ -159,7 +159,7 @@ async function recognizeBaseShift(w,wk,x0,y0,x1,y1){
   const suggestion=remembered&&parse(w,remembered.label)?remembered.label:'';
   if(suggestion&&suggestion!==text){text=suggestion;confidence=70;uncertain=true}
   if(suggestion&&remembered.distance===0){text=suggestion;confidence=100;uncertain=false}
-  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(modern.blank&&legacy.blank),confirmed:false,evidence:candidates.map(({variant,psm,text,c,valid})=>({variant,psm,text,confidence:c,valid}))};
+  return {text,c:confidence,raw,persianEvidence,feature,img:preview,suggestion,rememberedExact:!!(suggestion&&remembered.distance===0),uncertain,blank:!!(rawInk.blank&&modern.blank&&legacy.blank),confirmed:false,evidence:candidates.map(({variant,psm,text,c,valid})=>({variant,psm,text,confidence:c,valid}))};
 }
 
 function knownStaffNames(w){const corrected=(S.mates||[]).filter(m=>m.wp===w.id&&(m.nameConfirmed||!m.rawName&&!m.img)).map(m=>m.name),remembered=memoryStore().names.filter(x=>x.wp===w.id).map(x=>x.label);return [...new Set([...(w.staffNames||[]),...corrected,...remembered].map(x=>x.trim()).filter(Boolean))]}
