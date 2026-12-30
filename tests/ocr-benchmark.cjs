@@ -25,3 +25,18 @@ test('scan export contains only anonymous shift labels and numeric OCR evidence'
   {variant:'expert-raw',psm:'13',text:'D',confidence:95,valid:true}
  ]}]);
 });
+
+test('coordinate merge aligns verified cells, preserves abstentions and reports unmatched predictions',()=>{
+ const {merge}=require('../tools/merge-ocr-benchmark.cjs');
+ const gt=[{photoGroup:'photo-a',rowIndex:1,cellIndex:0,expected:'D'},{photoGroup:'photo-a',rowIndex:1,cellIndex:1,expected:'N'}];
+ const predictions=[{rowIndex:1,cellIndex:0,predicted:'D',confidence:93,uncertain:false,evidence:[]}];
+ const r=merge(gt,predictions);
+ assert.equal(r.metrics.cells,2);assert.equal(r.metrics.exactAccuracy,50);
+ assert.equal(r.missing,1);assert.equal(r.unmatchedPredictions,0);
+ assert.equal(r.rows[1].predicted,'');assert.equal(r.rows[1].uncertain,true);
+});
+test('coordinate merge rejects ambiguous photo groups and duplicate coordinates',()=>{
+ const {merge}=require('../tools/merge-ocr-benchmark.cjs');
+ assert.throws(()=>merge([{photoGroup:'a',rowIndex:1,cellIndex:0,expected:'D'},{photoGroup:'b',rowIndex:1,cellIndex:0,expected:'N'}],[{rowIndex:1,cellIndex:0,predicted:'D'}]),/photoGroup is required/);
+ assert.throws(()=>merge([{photoGroup:'a',rowIndex:1,cellIndex:0,expected:'D'}],[{rowIndex:1,cellIndex:0,predicted:'D'},{rowIndex:1,cellIndex:0,predicted:'N'}]),/Duplicate prediction/);
+});
