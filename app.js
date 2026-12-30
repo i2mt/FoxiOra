@@ -400,15 +400,16 @@ function enhance(cv){
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=xx+k;if(q>=0&&q<bw){sum+=base[y*bw+q];n++}}tmp[y*bw+xx]=sum/n}
   for(let y=0;y<bh;y++)for(let xx=0;xx<bw;xx++){let sum=0,n=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<bh){sum+=tmp[q*bw+xx];n++}}smooth[y*bw+xx]=sum/n}
   const sample=(xx,yy)=>{const gx=Math.max(0,Math.min(bw-1,xx/scale)),gy=Math.max(0,Math.min(bh-1,yy/scale)),x0=Math.floor(gx),y0=Math.floor(gy),x1=Math.min(bw-1,x0+1),y1=Math.min(bh-1,y0+1),fx=gx-x0,fy=gy-y0;return(smooth[y0*bw+x0]*(1-fx)+smooth[y0*bw+x1]*fx)*(1-fy)+(smooth[y1*bw+x0]*(1-fx)+smooth[y1*bw+x1]*fx)*fy};
-  // Keep corrected grayscale in its native range; a global percentile stretch
-  // can collapse near-uniform paper to black when ink covers under 1% of the page.
+  // Keep the corrected grayscale in its native range. A global percentile
+  // stretch can collapse an almost-uniform paper field to black when ink covers
+  // less than 1% of the page, destroying the very strokes OCR needs.
   for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=(yy*w+xx)*4,g=d[i]*.3+d[i+1]*.59+d[i+2]*.11,flat=Math.max(0,Math.min(255,220+(g-sample(xx,yy))*1.8));d[i]=d[i+1]=d[i+2]=flat}x.putImageData(im,0,0)
 }
 // Otsu thresholding works for sparse printed glyphs: unlike a low-percentile
 // cutoff it does not assume that ink occupies at least 5% of a cell.
 function inkThreshold(values){
   if(!values||!values.length)return null;
-  const hist=new Uint32Array(256);let min=255,max=0,sum=0;
+  const hist=new Uint32Array(256);let min=255,max=0,total=0,sum=0;
   for(let i=0;i<values.length;i++){const v=Math.max(0,Math.min(255,Math.round(values[i])));hist[v]++;if(v<min)min=v;if(v>max)max=v;sum+=v}
   if(max-min<12)return null;
   let background=0,backgroundSum=0,best=-1,threshold=min;
@@ -416,7 +417,7 @@ function inkThreshold(values){
     background+=hist[t];if(!background)continue;
     const foreground=values.length-background;if(!foreground)break;
     backgroundSum+=t*hist[t];
-    const meanB=backgroundSum/background,meanF=(sum-backgroundSum)/foreground;
+    const meanB=backgroundSum/background,meanF=(sum-backgroundSum)/(foreground);
     const between=background*foreground*(meanB-meanF)*(meanB-meanF);
     if(between>best){best=between;threshold=t}
   }
