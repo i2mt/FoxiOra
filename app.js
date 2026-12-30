@@ -730,13 +730,13 @@ function scanContentBands(){
  return merged.filter(([a,b])=>b-a>=minHeight).map(([a,b])=>[Math.max(0,a-pad),Math.min(height,b+pad)]).filter(([a,b])=>occupiedRosterRow(a,b));
 }
 function scanBodyPitch(){
- const cols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[sc.vl[i+1]-x]:[]);
- const start=Math.max(0,(sc.headerRow??0)+1),H=sc.hl,cellPitch=scanMedian(cols),linePitch=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]));
- // When horizontal rules have disappeared in groups, their spacing is a multiple
- // of the actual row pitch. Date cells are approximately square on common rosters,
- // so their median width provides an independent estimate of that missing pitch.
+ const V=Array.isArray(sc.vl)?sc.vl:[],H=Array.isArray(sc.hl)?sc.hl:[];
+ const cols=V.slice(0,-1).flatMap((x,i)=>typeof sc.dayAt==="function"&&!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[V[i+1]-x]:[]);
+ const start=Math.max(0,(sc.headerRow??0)+1),cellPitch=scanMedian(cols),linePitch=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]));
+ // When horizontal rules have disappeared in groups, date-cell widths can
+ // provide an independent estimate of the missing staff-row pitch.
  if(cellPitch&&linePitch>cellPitch*1.6){const multiple=Math.round(linePitch/cellPitch);if(multiple>=2&&multiple<=8&&Math.abs(linePitch/multiple-cellPitch)<cellPitch*.28)return cellPitch}
- return linePitch||cellPitch
+ return linePitch||cellPitch||1
 }
 function scanBodyBands(){
  const H=sc.hl,start=Math.max(0,(sc.headerRow??0)+1),step=scanBodyPitch(),bands=[];
