@@ -35,3 +35,17 @@ The report includes exact accuracy, accepted-result coverage, selective accuracy
 Do not tune thresholds from the same cells used for the final report. Split verified examples by **photo**, not by cell, into a development set and a held-out test set; neighboring cells from one photograph are correlated. Preserve custom workplace code definitions and include blanks/off marks only when their ground truth is unambiguous.
 
 No benchmark dataset or personal roster content is committed to this repository.
+
+## Joining real scan exports to verified cells
+
+The review export now includes anonymous `pageIndex`, `rowIndex`, and `cellIndex` coordinates. Scan each staff row from the same source roster and combine the downloaded JSON arrays into one predictions file. The coordinates are 1-based for rows and 0-based for day cells; no names or photos are exported.
+
+Join the predictions to a verified transcription by coordinate:
+
+```bash
+node tools/merge-ocr-benchmark.cjs verified-ground-truth.json predictions.json
+```
+
+For multiple ground-truth photo groups, include an explicit group label on prediction rows or pass `--group photo-a` when the prediction file belongs to exactly that group. Missing predictions count as abstentions; duplicate coordinates are rejected; predictions outside the verified set are reported separately.
+
+The ground-truth `photoGroup` must identify the same source photo used for the scan. Never assume that two photos are the same merely because their roster layouts look alike.
