@@ -27,7 +27,26 @@ function fixture(text,{faint=false,dash=false,blank=false,grid=false}={}){
  if(grid){ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.strokeRect(10,10,100,60)}
  ctx.fillStyle=faint?'#c8c8c8':'#111';
  if(dash)ctx.fillRect(48,40,22,2);
- else if(!blank){ctx.font='bold 30px sans-serif';ctx.fillText(text,47,52)}
+ else if(!blank){
+  // Use deterministic bitmap glyphs: CI runners may not have system fonts,
+  // so Canvas fillText can silently produce an empty fixture.
+  const font={
+   A:['01110','10001','10001','11111','10001','10001','10001'],
+   D:['11110','10001','10001','10001','10001','10001','11110'],
+   E:['11111','10000','10000','11110','10000','10000','11111'],
+   F:['11111','10000','10000','11110','10000','10000','10000'],
+   M:['10001','11011','10101','10101','10001','10001','10001'],
+   N:['10001','11001','10101','10011','10001','10001','10001'],
+   O:['01110','10001','10001','10001','10001','10001','01110'],
+   '*':['00100','10101','01110','11111','01110','10101','00100'],
+   '-':['00000','00000','00000','11111','00000','00000','00000']
+  };
+  const scale=4;let ox=47;
+  for(const ch of String(text).toUpperCase()){
+   const rows=font[ch];if(rows){for(let y=0;y<7;y++)for(let x=0;x<5;x++)if(rows[y][x]==='1')ctx.fillRect(ox+x*scale,24+y*scale,scale,scale)}
+   ox+=6*scale;
+  }
+ }
  return cv;
 }
 module.exports={app,fixture};
