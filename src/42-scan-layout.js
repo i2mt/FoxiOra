@@ -84,7 +84,7 @@ function nameColumnCandidates(){
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
  if(days.length>=3){
-  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*6,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0)+(edge?1:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge})};
+  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7.5,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0)+(edge?1:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge})};
   for(let parts=2;parts<=3;parts++){
    if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
    const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
