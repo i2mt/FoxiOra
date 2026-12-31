@@ -6,10 +6,17 @@ async function scanWorker(language='eng'){
  owner.wkLang=language;await owner.wk.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});return owner.wk
 }
 function scanMedian(values){const a=values.filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);return a[a.length>>1]||0}
-function recoverRowLines(strong,weak=[]){
- const lines=[...strong].sort((a,b)=>a-b),step=scanMedian(lines.slice(1).map((v,i)=>v-lines[i]));if(!step)return lines;
- // Only observed weaker lines close to the established row spacing are added.
- for(const y of weak){if(lines.some(v=>Math.abs(v-y)<step*.28))continue;const anchor=strong.reduce((a,b)=>Math.abs(b-y)<Math.abs(a-y)?b:a,strong[0]),distance=Math.abs(y-anchor),count=Math.round(distance/step);if(count>=1&&Math.abs(distance-count*step)<step*.22)lines.push(y)}
+function recoverRowLines(strong,weak=[],expectedStep=0){
+ const lines=[...strong].sort((a,b)=>a-b),observed=scanMedian(lines.slice(1).map((v,i)=>v-lines[i]));
+ // A few surviving rules can be separated by several staff rows. In that case
+ // the dominant vertical cell pitch is a better estimate than the sparse gaps.
+ const step=expectedStep>0&&(!observed||observed>expectedStep*1.6)?expectedStep:observed||expectedStep;
+ if(!step)return lines;
+ for(const y of weak){
+  if(lines.some(v=>Math.abs(v-y)<step*.28))continue;
+  const anchor=lines.reduce((a,b)=>Math.abs(b-y)<Math.abs(a-y)?b:a,lines[0]),distance=Math.abs(y-anchor),count=Math.round(distance/step);
+  if(count>=1&&count<=40&&Math.abs(distance-count*step)<step*.22)lines.push(y)
+ }
  return lines.sort((a,b)=>a-b)
 }
 function fitDateSequence(values){
@@ -77,14 +84,14 @@ function nameColumnCandidates(){
   if(x1-x0<Math.max(10,typical*.6))continue;
   const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=3&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
-  const evidence=nameColumnInkEvidence([x0,x1]);
-  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence,inkEvidence:evidence,outside})
+  const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);
+  out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence+(preferred?2.5:0),inkEvidence:evidence,outside,preferredSide:preferred})
  }
  // A names field is sometimes divided by faint/false internal rules. Preserve
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
  if(days.length>=3){
-  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7.5,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?3:0)+(edge?1:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge})};
+  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7.5,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?2:0)+(edge?1:0)+(preferred?2.5:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge,preferredSide:preferred})};
   for(let parts=2;parts<=3;parts++){
    if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
    const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
