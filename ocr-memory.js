@@ -106,10 +106,13 @@ function normalizeOCR(w,text){
   return text;
 }
 // Preserve the letter area at low resolution; a fixed 6 px margin erased it.
-function cellBounds(x0,y0,x1,y1){const mx=Math.min(6,Math.max(1,Math.round((x1-x0)*.19))),my=Math.min(6,Math.max(1,Math.round((y1-y0)*.19)));return [x0+mx,y0+my,x1-mx,y1-my]}
+function cellBounds(x0,y0,x1,y1){const mx=Math.min(3,Math.max(1,Math.round((x1-x0)*.08))),my=Math.min(3,Math.max(1,Math.round((y1-y0)*.08)));return [x0+mx,y0+my,x1-mx,y1-my]}
 const smoothedPages=new WeakMap();
 function smoothPage(cv){if(!smoothedPages.has(cv)){const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const ctx=out.getContext('2d');ctx.filter='blur(0.65px)';ctx.drawImage(cv,0,0);smoothedPages.set(cv,out)}return smoothedPages.get(cv)}
-// Persian leave marker: use the existing Persian model only when Latin OCR abstains.
+// Dense roster cells can be only ~23 px wide and ~24 px high. A 19% inset
+// removed 4–5 px from every edge and clipped real D/E/N strokes in the reference
+// photograph. Keep a small border exclusion while preserving the printed glyph.
+
 async function recognizePersianLeave(w,canvas){
   if(!canvas||!w.codes.some(c=>c.code==='M')||typeof Tesseract==='undefined')return null;
   if(!sc.fasWk){const B=BASE();sc.fasWk=await Tesseract.createWorker('fas',1,{workerPath:B+'worker.min.js',corePath:B,langPath:B+'lang',gzip:true});}
