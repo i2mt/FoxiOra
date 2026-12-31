@@ -177,7 +177,7 @@ function setLayout(cv,G){const c=Math.cos(G.th),s=Math.sin(G.th),n=document.crea
   // Faint grid lines are useful structural evidence too. Prefer strong lines when
   // sufficient, but do not reject a readable table just because the strong pass
   // missed most of its vertical or horizontal rules.
-  sc.rawV=removeSplitLines(vertical);sc.hl=recoverRowLines(horizontal,G.hl2);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
+  sc.rawV=removeSplitLines(vertical);const verticalPitch=scanMedian(vertical.slice(1).map((v,i)=>v-vertical[i]));sc.hl=recoverRowLines(horizontal,G.hl2,verticalPitch);sc.vl=extLines(fillGaps(sc.rawV),removeSplitLines(G.vl2))}
 const tick=()=>new Promise(r=>setTimeout(r,30));
 const usePage=pi=>{const p=sc.pages[pi];Object.assign(sc,{cv:p.cv,img:p.img||sc.img,hl:p.hl,vl:p.vl,dayAt:p.dayAt,nameCol:p.nameCol,dr:p.dr,guess:p.guess,dbg:p.dbg,rawV:p.rawV,nameBounds:p.nameBounds,headerRow:p.headerRow,headerValues:p.headerValues,dayOffset:p.dayOffset,nameLayoutUncertain:p.nameLayoutUncertain,nameLanguage:p.nameLanguage})};
 async function readPage(f){const run=scanGeneration;const sourceKey=await scanAwait(importSourceKey(f),run);let img;if(f.getContext)img=f;else try{img=await scanAwait(createImageBitmap(f,{imageOrientation:'from-image'}),run)}catch(e){scanCheck(run);img=await scanAwait(createImageBitmap(f),run)}
