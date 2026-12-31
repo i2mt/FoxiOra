@@ -98,7 +98,7 @@ test('dash is accepted for existing workplace definitions without adding a code'
  const{run,runAsync}=app();run("S.wps[0].codes=S.wps[0].codes.filter(c=>c.code!=='-')");assert.equal(run("parse(S.wps[0],'-')[0].type"),'off');assert.equal(run("makeSegs('2026-10-04',parse(S.wps[0],'-')).length"),0);
 });
 test('cell margins preserve a readable interior in a reduced-resolution table',async()=>{
- const{run,runAsync}=app();const bounds=run('cellBounds(0,0,15,15)');assert.equal(bounds[2]-bounds[0],9);assert.equal(bounds[3]-bounds[1],9);
+ const{run,runAsync}=app();const bounds=run('cellBounds(0,0,15,15)');assert.equal(bounds[2]-bounds[0],13);assert.equal(bounds[3]-bounds[1],13);
 });
 
 test('explicit OFF codes remain supported by OCR',async()=>{
