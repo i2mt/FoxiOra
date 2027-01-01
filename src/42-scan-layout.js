@@ -90,18 +90,30 @@ function nameColumnCandidates(){
  // A names field is sometimes divided by faint/false internal rules. Preserve
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
- if(days.length>=3){
-  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7.5,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?2:0)+(edge?1:0)+(preferred?2.5:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge,preferredSide:preferred})};
-  for(let parts=2;parts<=3;parts++){
-   if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
-   const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
+ if(days.length>=3||sc.guess){
+  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7.5,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(!Number.isFinite(width)||width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?2:0)+(edge?1:0)+(preferred?2.5:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge,preferredSide:preferred})};
+  if(days.length>=3){
+   for(let parts=2;parts<=3;parts++){
+    if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
+    const right=hi+1;if(right+parts<V.length)addSpan(V[right],V[right+parts],parts);
+   }
+   // The final detected vertical rule is not necessarily the physical edge of
+   // the names field. Include the remaining photo area as one candidate so
+   // faint internal rules cannot force the automatic crop to stop too early.
+   const right=hi+1;
+   if(right<V.length&&sc.cv?.width>V[right])addSpan(V[right],sc.cv.width,Math.max(2,Math.round((sc.cv.width-V[right])/Math.max(1,typical))),true);
+   if(lo>0&&V[0]>0)addSpan(0,V[lo],Math.max(2,Math.round(V[lo]/Math.max(1,typical))),true);
+  }else{
+   // If the date header is unreadable, its fitted direction still gives a
+   // weak layout prior: descending dates place day 1 and usually names right.
+   // Join faint internal rules at that outer edge instead of selecting one
+   // narrow metadata/time fragment as the names column.
+   const right=sc.dr<0,edge=right?V[V.length-1]:V[0],limit=right?(sc.cv?.width||0):edge;
+   for(let parts=2;parts<=8;parts++){
+    const x0=right?V[Math.max(0,V.length-1-parts)]:0,x1=right?limit:V[Math.min(V.length-1,parts)];
+    addSpan(x0,x1,parts,true);
+   }
   }
-  // The final detected vertical rule is not necessarily the physical edge of
-  // the names field. Include the remaining photo area as one candidate so
-  // faint internal rules cannot force the automatic crop to stop too early.
-  const right=hi+1;
-  if(right<V.length&&sc.cv?.width>V[right])addSpan(V[right],sc.cv.width,Math.max(2,Math.round((sc.cv.width-V[right])/Math.max(1,typical))),true);
-  if(lo>0&&V[0]>0)addSpan(0,V[lo],Math.max(2,Math.round(V[lo]/Math.max(1,typical))),true);
  }
  return out.sort((a,b)=>b.score-a.score).slice(0,6)
 }
