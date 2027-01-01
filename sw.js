@@ -3,7 +3,7 @@ const F=["vendor/file-import/xlsx.full.min.js", "vendor/file-import/pdf/pdf.work
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('shiftfox-')||k.startsWith('foxiora-'))&&k!==C&&k!==OCR).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
- const scanner=/\\/vendor\\/(?:lang\\/|tesseract|worker)/.test(new URL(e.request.url).pathname);
+ const path=new URL(e.request.url).pathname,scanner=path.includes('/vendor/lang/')||path.includes('/vendor/tesseract')||path.includes('/vendor/worker');
  e.respondWith((async()=>{const c=await caches.open(scanner?OCR:C),cached=await c.match(e.request);
   try{const response=await fetch(new Request(e.request,{cache:'no-store'}));if(response.ok)await c.put(e.request,response.clone());return response}
   catch{return cached||Response.error()}
