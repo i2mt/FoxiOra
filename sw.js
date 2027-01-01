@@ -5,7 +5,7 @@ self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
  const path=new URL(e.request.url).pathname,scanner=path.includes('/vendor/lang/')||path.includes('/vendor/tesseract')||path.includes('/vendor/worker');
  e.respondWith((async()=>{const c=await caches.open(scanner?OCR:C),cached=await c.match(e.request);
-  try{const response=await fetch(new Request(e.request,{cache:'no-store'}));if(response.ok)await c.put(e.request,response.clone());return response}
+  try{const response=await fetch(e.request.url,{cache:'no-store',headers:e.request.headers,credentials:'same-origin'});if(response.ok)await c.put(e.request,response.clone());return response}
   catch{return cached||Response.error()}
  })());
 });
