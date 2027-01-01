@@ -2,7 +2,7 @@
    Times are stored as epoch-ms segments, so old shifts keep their real times if a code is later edited. */
 const $=s=>document.querySelector(s), DAY=864e5;
 const DEF=[['N','Night','19:30-08:00'],['D','Morning','07:30-14:30'],['E','Evening','14:00-20:00'],['n','Short night','20:00-24:00'],['M','Leave','leave'],['S','Sick leave','leave'],['OFF','Day off','off'],['*','Day off','off'],['-','Day off','off']];
-const VER='v12.42';
+const VER='v12.43';
 const DEFAULT_COMBOS=['DE','DN','EN','En'];
 const DS=()=>({wps:[],shifts:[],events:[],mates:[],gap:120,cal:'j',theme:'auto',lang:'fa',ver:3,myname:'',h24:true,fdow:6,cross:true,same:false,fh:2,weekend:[5],holidays:true,learnOCR:true,themePlaces:true,rosterDays:{},rosterPeriods:[],rosterImports:[],ocrMemory:{version:1,glyphs:[],names:[]}});
 let S=DS(),tab='today',cm=new Date(),sel='',vm='month',calendarWorkplace='',daySelected=false;
@@ -671,7 +671,7 @@ function nameColumnCandidates(){
   if(x1-x0<Math.max(10,typical*.6))continue;
   const mid=(x0+x1)/2,index=V.slice(0,-1).findIndex((v,j)=>v<=mid&&V[j+1]>=mid),outside=days.length>=3&&(x1<=V[lo]+2||x0>=V[hi+1]-2),edge=i<Math.max(3,widths.length*.22)||i>=widths.length-Math.max(3,widths.length*.22);
   if(!edge&&!outside)continue;
-  const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);
+  const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3?(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2):!!sc.guess&&(sc.dr<0?x1>=(sc.cv?.width||x1)-2:x0<=2);
   out.push({bounds:[x0,x1],index,width:x1-x0,score:Math.min(4,(x1-x0)/Math.max(1,typical))+(outside?3:0)+evidence+(preferred?2.5:0),inkEvidence:evidence,outside,preferredSide:preferred})
  }
  // A names field is sometimes divided by faint/false internal rules. Preserve
@@ -732,14 +732,10 @@ function scanBodyColumns(){
  return V.slice(0,-1).flatMap((x,i)=>{const width=V[i+1]-x;return !scanNameOverlap(sc,i)&&width>=Math.max(6,typical*.55)&&width<=typical*1.8?[i]:[]})
 }
 function occupiedRosterRow(y0,y1){
- if(!sc.nameBounds||!rowHasInk(sc.nameBounds[0],y0,sc.nameBounds[1],y1))return false;
- // Row geometry must not depend on successful date OCR. Even when the date
- // header is uncertain, the regular table columns still provide shift-cell ink.
- const cols=scanBodyColumns();
- const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
- // Most roster cells are legitimate off-days or visually blank. A row is
- // supported when its name and at least one representative shift cell contain ink.
- return samples.some(i=>rowHasInk(sc.vl[i],y0,sc.vl[i+1],y1))
+ // Staff-row segmentation is anchored to the selected names column. Shift cells
+ // are not reliable occupancy evidence: OCR/grid detection may select the wrong
+ // date columns, and legitimate off-day cells are often blank.
+ return !!sc.nameBounds&&rowHasInk(sc.nameBounds[0],y0,sc.nameBounds[1],y1)
 }
 function scanContentBands(){
  if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
