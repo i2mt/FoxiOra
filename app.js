@@ -712,7 +712,10 @@ function rowHasInk(x0,y0,x1,y1){
  return dark>=Math.max(3,w*h*.005)
 }
 function scanBodyColumns(){
- const V=Array.isArray(sc.vl)?sc.vl:[],widths=V.slice(1).map((v,i)=>v-V[i]).filter(w=>w>=6&&w<=(sc.cv?.width||10000)*.12),typical=scanMedian(widths);
+ const V=Array.isArray(sc.vl)?sc.vl:[],mapped=V.slice(0,-1).flatMap((_,i)=>typeof sc.dayAt==="function"&&!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ // Prefer verified date columns; use regular grid columns only when date OCR failed.
+ if(mapped.length>=3)return mapped;
+ const widths=V.slice(1).map((v,i)=>v-V[i]).filter(w=>w>=6&&w<=(sc.cv?.width||10000)*.12),typical=scanMedian(widths);
  if(!typical)return [];
  return V.slice(0,-1).flatMap((x,i)=>{const width=V[i+1]-x;return !scanNameOverlap(sc,i)&&width>=Math.max(6,typical*.55)&&width<=typical*1.8?[i]:[]})
 }
