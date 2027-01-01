@@ -124,9 +124,16 @@ function rowHasInk(x0,y0,x1,y1){
  let dark=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<(lo+hi)/2)dark++;
  return dark>=Math.max(3,w*h*.005)
 }
+function scanBodyColumns(){
+ const V=Array.isArray(sc.vl)?sc.vl:[],widths=V.slice(1).map((v,i)=>v-V[i]).filter(w=>w>=6&&w<=(sc.cv?.width||10000)*.12),typical=scanMedian(widths);
+ if(!typical)return [];
+ return V.slice(0,-1).flatMap((x,i)=>{const width=V[i+1]-x;return !scanNameOverlap(sc,i)&&width>=Math.max(6,typical*.55)&&width<=typical*1.8?[i]:[]})
+}
 function occupiedRosterRow(y0,y1){
  if(!sc.nameBounds||!rowHasInk(sc.nameBounds[0],y0,sc.nameBounds[1],y1))return false;
- const cols=sc.vl.slice(0,-1).flatMap((_,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ // Row geometry must not depend on successful date OCR. Even when the date
+ // header is uncertain, the regular table columns still provide shift-cell ink.
+ const cols=scanBodyColumns();
  const samples=[...new Set([cols[Math.floor(cols.length*.2)],cols[Math.floor(cols.length*.5)],cols[Math.floor(cols.length*.8)]])].filter(i=>i!==undefined);
  // Most roster cells are legitimate off-days or visually blank. A row is
  // supported when its name and at least one representative shift cell contain ink.
@@ -136,7 +143,7 @@ function scanContentBands(){
  if(!sc.cv||!sc.nameBounds||!sc.vl?.length)return [];
  const width=sc.cv.width,height=sc.cv.height,ctx=sc.cv.getContext('2d'),left=Math.max(0,sc.nameBounds[0]),right=Math.min(width,sc.nameBounds[1]);
  if(right-left<8)return [];
- const dateCols=sc.vl.slice(0,-1).flatMap((x,i)=>!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[i]:[]);
+ const dateCols=scanBodyColumns();
  if(!dateCols.length)return [];
  const picks=[dateCols[Math.floor(dateCols.length*.15)],dateCols[Math.floor(dateCols.length*.4)],dateCols[Math.floor(dateCols.length*.7)],dateCols[Math.floor(dateCols.length*.9)]].filter((v,i,a)=>v!==undefined&&a.indexOf(v)===i);
  const zones=[[left+(right-left)*.08,left+(right-left)*.92],...picks.map(i=>[sc.vl[i]+(sc.vl[i+1]-sc.vl[i])*.2,sc.vl[i+1]-(sc.vl[i+1]-sc.vl[i])*.2])].filter(([a,b])=>b-a>=3);
@@ -157,7 +164,7 @@ function scanContentBands(){
 }
 function scanBodyPitch(){
  const V=Array.isArray(sc.vl)?sc.vl:[],H=Array.isArray(sc.hl)?sc.hl:[];
- const cols=V.slice(0,-1).flatMap((x,i)=>typeof sc.dayAt==="function"&&!scanNameOverlap(sc,i)&&sc.dayAt(i)>=1&&sc.dayAt(i)<=31?[V[i+1]-x]:[]);
+ const cols=scanBodyColumns().map(i=>V[i+1]-V[i]);
  const start=Math.max(0,(sc.headerRow??0)+1),cellPitch=scanMedian(cols),linePitch=scanMedian(H.slice(start+1).map((y,i)=>y-H[start+i]));
  // When horizontal rules have disappeared in groups, date-cell widths can
  // provide an independent estimate of the missing staff-row pitch.
