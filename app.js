@@ -782,6 +782,20 @@ function scanBodyBands(){
  }
  // Faint lower borders must not cut the roster in half. Extend only over actual row content.
  if(step&&sc.nameBounds&&sc.cv){let misses=0;for(let y=H.at(-1);y+step<=sc.cv.height&&misses<2;y+=step){if(occupiedRosterRow(y,y+step)){bands.push([y,y+step]);misses=0}else misses++}}
+ // If a few surviving horizontal rules enclose several colleagues, reconstruct
+ // the missing row boundaries from the independently measured date-cell pitch.
+ // Anchor at the first body rule; never split a row unless its names crop has ink.
+ const base=H[start],end=H.at(-1),pitchBands=[];
+ if(Number.isFinite(base)&&Number.isFinite(end)&&step>0&&end-base>=step*6){
+  const count=Math.floor((end-base)/step);
+  if(count>=8&&count<=80){
+   for(let i=0;i<count;i++){
+    const y0=base+i*step,y1=Math.min(end,base+(i+1)*step);
+    if(y1-y0>=step*.55&&occupiedRosterRow(y0,y1))pitchBands.push([y0,y1]);
+   }
+  }
+ }
+ if(pitchBands.length>=8&&pitchBands.length>bands.length*1.6)return pitchBands;
  // If grid-derived segmentation is sparse or empty, use independent ink projection
  // across the names field and representative date cells as a recovery path.
  const content=scanContentBands();
