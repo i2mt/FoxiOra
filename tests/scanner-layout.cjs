@@ -87,3 +87,14 @@ test('sparse multi-row bands split from names-column ink even when date columns 
  assert.equal(a.run('scanBodyPitch()'),20);
  assert.equal(a.run('scanBodyBands().length'),12);
 });
+
+
+test('sparse grouped horizontal rules are expanded into individual photographed staff rows',()=>{
+ const a=app(),cv=createCanvas(967,725),x=cv.getContext('2d');
+ x.fillStyle='white';x.fillRect(0,0,967,725);a.context.cv=cv;
+ a.run("sc.cv=cv;sc.wp='w1';sc.headerRow=0;sc.nameBounds=[875,955];sc.vl=Array.from({length:32},(_,i)=>85+i*23.5);sc.dayAt=i=>i+1;sc.hl=[73,116,259,401,448,590,660]");
+ for(let i=0;i<23;i++){const y=116+i*23.5;x.fillStyle='black';x.fillRect(890,y+7,48,8)}
+ const bands=JSON.parse(a.run('JSON.stringify(scanBodyBands())'));
+ assert.equal(bands.length,23,JSON.stringify(bands));
+ for(let i=0;i<23;i++){const center=(bands[i][0]+bands[i][1])/2,target=116+i*23.5+11.75;assert.ok(Math.abs(center-target)<4,'row '+(i+1)+' center '+center+' drifted from '+target)}
+});
