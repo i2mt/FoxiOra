@@ -91,7 +91,7 @@ function nameColumnCandidates(){
  // adjacent spans beside the date grid as candidates instead of treating every
  // narrow fragment as a separate column.
  if(days.length>=3||sc.guess){
-  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(!Number.isFinite(width)||width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3&&(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?2:0)+(edge?1:0)+(edge?Math.min(1,parts*.12):0)+(preferred?2.5:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge,preferredSide:preferred})};
+  const addSpan=(x0,x1,parts,edge=false)=>{const width=x1-x0,limit=edge?Math.min(typical*7,(sc.cv?.width||width)*.55):Math.min(typical*3.5,(sc.cv?.width||width)*.38);if(!Number.isFinite(width)||width<Math.max(10,typical*.8)||width>limit)return;const evidence=nameColumnInkEvidence([x0,x1]),preferred=days.length>=3?(sc.dr<0?x0>=V[hi+1]-2:x1<=V[lo]+2):!!sc.guess&&(sc.dr<0?x1>=(sc.cv?.width||x1)-2:x0<=2);out.push({bounds:[x0,x1],index:-1,width,score:Math.min(4,width/Math.max(1,typical))+3+evidence+(parts>1?2:0)+(edge?1:0)+(edge?Math.min(1,parts*.12):0)+(preferred?2.5:0),inkEvidence:evidence,outside:true,grouped:parts>1,edgeAnchored:edge,preferredSide:preferred})};
   if(days.length>=3){
    for(let parts=2;parts<=3;parts++){
     if(lo>=parts)addSpan(V[lo-parts],V[lo],parts);
